@@ -26,6 +26,7 @@ Responses use `Cache-Control: no-store`. All examples are synthetic.
   "patient": {
     "hn": "1234/65-28",
     "full_name": "SYNTHETIC PATIENT",
+    "salutation": "MS.",
     "identification_number": "001-AB/9",
     "date_of_birth": "1985-06-15",
     "sex": "female"
@@ -33,7 +34,7 @@ Responses use `Cache-Control: no-store`. All examples are synthetic.
   "laboratory": {
     "status": "complete",
     "scope": "clinic_records",
-    "results": [{"test":"HIV Viral Load","result":"<20","unit":"copies/mL","date":"2026-11-20"}]
+    "results": [{"id":"opaque-lab-id","test":"HIV Viral Load","result":"<20","unit":"copies/mL","date":"2026-11-20","reference":null,"flag":null,"titer_reference":null,"titer_note":null}]
   },
   "medications": {
     "status": "complete",
@@ -45,7 +46,9 @@ Responses use `Cache-Control: no-store`. All examples are synthetic.
 
 A partial snapshot may return HTTP 200 with top-level status `partial`. Laboratory and medication status values are `complete`, `partial`, `unavailable` and `unrequested`. The optional laboratory scope `clinic_records` identifies results documented within the clinic’s records. The editor uses that scope for its first-documented CD4 suggestion. The provider preserves the original retrieval timestamp on cache hits. Result strings retain their reported spelling, decimal precision and qualifiers. Specimen and dispensing dates are ISO 8601 Common Era dates. Use an empty string or null for unavailable optional strings, and null for an unavailable DOB. Identification numbers are generic strings with their original leading zeros and punctuation. Omit masked identifiers. The client rejects an unverified identity and any HN that differs from the request.
 
-Medication history supplies reference information. Clinical notes and write operations are outside this contract.
+PatientData is authoritative for imported identity parsing. `patient.full_name` has a recognised leading Thai or English salutation removed (`นาย`, `นาง`, `นางสาว`, `น.ส.`, `เด็กชาย`, `ด.ช.`, `เด็กหญิง`, `ด.ญ.`, `Mr.`, `Mrs.`, `Ms.`, `Miss`, `Master`); longer prefixes take precedence and English prefixes require an appropriate word boundary. Optional `patient.salutation` carries the canonical existing document value (for example `MR.`, `MRS.`, `MS.`, `MISS`, `MASTER`, `YOUNG_MISS`). Optional `patient.salutation_conflict: true` means an explicit provider title conflicts with the detected name prefix; the source name is preserved for clinician review. Titles are never inferred from sex or age, and professional or academic prefixes are not inferred from a name.
+
+Laboratory observations keep their original `test`, `result`, `unit` and specimen `date`, plus optional stable opaque `id`, `reference`, `flag`, `titer_reference` and `titer_note`. The editor uses current provider laboratory results to populate matching structured clinical fields automatically and to offer multi-select editable tables; Refresh never rewrites manually inserted tables. Medication history supplies reference information only and never fills prescribed medication fields or infers doses, frequency, adherence or travel quantities. Laboratory and medication selections are scoped to the patient session. Clinical notes and write operations are outside this contract.
 
 ## Errors
 
