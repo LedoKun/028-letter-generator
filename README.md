@@ -68,7 +68,15 @@ When a provider is configured, enter the full HN and select **Fetch**. Review th
 
 ## Podman and HTTPS
 
-Use a separate build context and persistent Caddy storage for each application. See the [Podman deployment guide](docs/deployment.md) and [generic version 1 provider API](docs/patient-data-api.md).
+Use a separate build context and persistent `/data` Caddy volume for each application. The editor image serves HTTPS on `SITE_HOST:HTTPS_PORT` (defaults `localhost:4000`) using Caddy's internal CA and persists its CA under `/data/caddy/pki/authorities/local/`. Export only the public root certificate, verify its fingerprint and SAN, and install it in authorised workstation trust stores (and Firefox's separate store if used); never bypass certificate warnings or use `curl -k`.
+
+Runtime ENV is validated by `scripts/start-caddy.sh`: `SITE_HOST`, `HTTPS_PORT`, `PATIENT_DATA_URL`, `PATIENT_DATA_TOKEN` (32–256 characters from `[A-Za-z0-9_-]`) and `PATIENT_DATA_CA_CERT` (default `/certs/patientdata-root.crt`). Leave `PATIENT_DATA_URL` empty for standalone editing. For integration, set it to the provider's HTTPS origin, mount only the provider's public root read-only at `/certs/patientdata-root.crt`, use a matching shared token, and verify the non-patient upstream health endpoint from the editor container independently of the local status endpoint. Changing ENV requires recreating the container with the same CA volume, not rebuilding the image. Keep secrets out of Git, build arguments, labels, logs and audit evidence.
+
+For loopback-only local integration, both containers can share a temporary Podman pod network namespace (`SITE_HOST=localhost`, `PATIENT_DATA_URL=https://localhost:2828`). In ordinary Podman networking, container-local `localhost` is not the other container: use the provider's published HTTPS origin and matching certificate identity, without host networking or exposing the provider to the LAN.
+
+See the [Podman deployment guide](docs/deployment.md) for runtime configuration, build/run examples, local test topology, HTTPS verification, production safeguards, safe update/rollback and the [generic version 1 provider API](docs/patient-data-api.md).
+
+Accepted PDF limitations: browser and pdfmake automatic page breaks can differ slightly; compatibility-decomposed Thai Unicode representations are valid; extractor-specific spacing differences are documented; DOCX export is not supported. PDF Preview is the final layout reference.
 
 ## Verification
 
