@@ -34,7 +34,7 @@ for(const language of ['th','en']){
    return {rows:tops.length,fields:paragraphs.map(paragraph=>[...paragraph.querySelectorAll('[data-field-id]')].filter(node=>!node.closest('[hidden]')).map(node=>node.dataset.fieldId))};
   });
   expect(layout.rows).toBe(3);expect(layout.fields).toHaveLength(3);expect(layout.fields[1]).toEqual(['patient.dob','patient.age',...(['referral','medical'].includes(template)?['patient.sex']:template==='medication'?['patient.nationality']:[])]);expect(layout.fields[2]).toEqual(['patient.identificationNumber','patient.passport']);
-  const exported=await page.evaluate(()=>{const flatten=node=>Array.isArray(node)?node.map(flatten).join(''):!node||typeof node!=='object'?'':(typeof node.text==='string'?node.text:flatten(node.text))+flatten(node.stack);return clinical.payload().payload.content.filter(node=>/FICTIONAL PATIENT|10\/10\/(2000|2543)|AB123456/.test(flatten(node))).map(flatten);});
+  const exported=await page.evaluate(()=>{const flatten=node=>Array.isArray(node)?node.map(flatten).join(''):!node||typeof node!=='object'?'':(typeof node.text==='string'?node.text:flatten(node.text))+flatten(node.stack);return clinical.payload().payload.content.filter(node=>/FICTIONAL PATIENT|10\/10\/(2000|2543)|10 Oct 2000|AB123456/.test(flatten(node))).map(flatten);});
   expect(exported).toHaveLength(3);expect(exported[2]).toContain('1234567890123');expect(exported[2]).toContain('AB123456');
   if(['referral','medical'].includes(template))expect(exported[1]).toMatch(language==='th'?/อายุ.*เพศ/:/Age:.*Sex:/);
   if(template==='medication')await expect(field(page,'patient.name').locator('xpath=ancestor::p/preceding-sibling::*[1]').locator('[data-field-id="document.addressee"]')).toHaveCount(1);

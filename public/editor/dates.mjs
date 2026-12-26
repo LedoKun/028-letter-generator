@@ -3,6 +3,37 @@ export const ERA_CE = 'CE';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const digitsOnly = (value) => String(value ?? '').replace(/[^0-9]/g, '');
+export const MONTHS_EN = Object.freeze([
+  'Jan', 'Feb', 'Mar', 'Apr',
+  'May', 'Jun', 'Jul', 'Aug',
+  'Sep', 'Oct', 'Nov', 'Dec',
+]);
+const MONTH_BY_NAME = Object.freeze(Object.fromEntries(MONTHS_EN.map((name, index) => [name.toLowerCase(), index + 1])));
+
+export function formatClinicalDateParts(parts, language) {
+  const { year, month, day } = parts;
+  if (language === 'th') return `${pad2(day)}/${pad2(month)}/${year + 543}`;
+  return `${pad2(day)} ${MONTHS_EN[month - 1]} ${year}`;
+}
+
+export function formatClinicalMonthParts(parts, language) {
+  const { year, month } = parts;
+  if (language === 'th') return `${pad2(month)}/${year + 543}`;
+  return `${MONTHS_EN[month - 1]} ${year}`;
+}
+
+export function formatBilingualPrintedDate(parts) {
+  return formatClinicalDateParts(parts, 'th') + ' (CE: ' + formatClinicalDateParts(parts, 'en') + ')';
+}
+
+function validDateParts(year, month, day) {
+  if (year < 100 || year > 2299 || (month !== undefined && (month < 1 || month > 12))) return false;
+  if (day !== undefined) {
+    const d = new Date(Date.UTC(year, month - 1, day));
+    return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day;
+  }
+  return true;
+}
 
 export function formatDate(date, era = ERA_CE) {
   if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
@@ -61,6 +92,8 @@ export function parseClinicalDate(value) {
   const iso = raw.match(/^(\d{4})-(\d{2})(?:-(\d{2}))?$/);
   const full = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   const partial = raw.match(/^(\d{1,2})\/(\d{4})$/);
+  const englishFull = raw.match(/^(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})$/);
+  const englishMonth = raw.match(/^([A-Za-z]{3})\s+(\d{4})$/);
   let year, month, day;
   if (iso) {
     year = Number(iso[1]);
@@ -73,17 +106,22 @@ export function parseClinicalDate(value) {
   } else if (partial) {
     year = Number(partial[2]);
     month = Number(partial[1]);
+  } else if (englishFull) {
+    month = MONTH_BY_NAME[englishFull[2].toLowerCase()];
+    if (!month) return null;
+    year = Number(englishFull[3]);
+    day = Number(englishFull[1]);
+  } else if (englishMonth) {
+    month = MONTH_BY_NAME[englishMonth[1].toLowerCase()];
+    if (!month) return null;
+    year = Number(englishMonth[2]);
   } else if (/^\d{4}$/.test(raw)) {
     year = Number(raw);
   } else {
     return null;
   }
   if (!iso && year >= 2300) year -= 543;
-  if (year < 100 || year > 2299 || (month !== undefined && (month < 1 || month > 12))) return null;
-  if (day !== undefined) {
-    const d = new Date(Date.UTC(year, month - 1, day));
-    if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) return null;
-  }
+  if (!validDateParts(year, month, day)) return null;
   const precision = day !== undefined ? 'day' : month !== undefined ? 'month' : 'year';
   return {
     year,
@@ -97,13 +135,14 @@ export function parseClinicalDate(value) {
   };
 }
 
-// Mandatory human-readable format: DD/MM/YYYY with leading zeros (BE in Thai, CE in English).
-// Preserves genuinely incomplete month/year or year-only precision without inventing a day.
+// Clinical document format: Thai DD/MM/YYYY BE or MM/YYYY BE; English DD MMM YYYY CE or MMM YYYY CE.
+// Year-only precision remains a four-digit year in the selected era.
 export function displayDate(value, language) {
   const d = parseClinicalDate(value);
   if (!d) return String(value || '');
-  const y = d.year + (language === 'th' ? 543 : 0);
-  return (d.day !== undefined ? `${pad2(d.day)}/` : '') + (d.month !== undefined ? `${pad2(d.month)}/` : '') + y;
+  if (d.day !== undefined) return formatClinicalDateParts(d, language);
+  if (d.month !== undefined) return formatClinicalMonthParts(d, language);
+  return String(d.year + (language === 'th' ? 543 : 0));
 }
 
 export function formatTimestampLocal(isoTimestamp, language = 'en') {

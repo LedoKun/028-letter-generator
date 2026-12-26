@@ -20,8 +20,8 @@ for(const language of ['th','en'])test(`new clinical diagnoses keep editable det
  const values={'tbActive.sites':['Pulmonary'],'tbActive.treatmentStart':'01/09/2569','tbActive.regimenStart':'10/2569','tbActive.regimen':'Clinician-entered regimen and dose','tbActive.phase':'continuation','tbActive.afb':'01/09/2026: 2+','tbActive.xpert':'MTB detected; rifampicin resistance not detected','tbActive.culture':'Culture pending','tbActive.dst':'DST pending','tbActive.lpa':'LPA pending','tbActive.response':'Follow-up culture pending','crag.date':'09/10/2569','cmvr.date':'10/10/2569','cmvr.fundus':'Fictional retinal findings'};
  const doc=make('referral',language,values,['tbActive','crag','cmvr']),text=output(doc),s=sessionOf(doc);
  assert.equal(valueOf(s,'tbActive.treatmentStart'),'2026-09-01');assert.equal(valueOf(s,'tbActive.regimenStart'),'2026-10');
- assert.ok(text.includes(language==='th'?'วันที่ผลตรวจ serum CrAg เป็นบวก 09/10/2569':'Positive serum CrAg test date: 09/10/2026'));
- assert.ok(text.includes(language==='th'?'วันที่ตรวจด้วยกล้องถ่ายภาพจอประสาทตา 10/10/2569':'Fundus camera examination date: 10/10/2026'));
+ assert.ok(text.includes(language==='th'?'วันที่ผลตรวจ serum CrAg เป็นบวก 09/10/2569':'Positive serum CrAg test date: 09 Oct 2026'));
+ assert.ok(text.includes(language==='th'?'วันที่ตรวจด้วยกล้องถ่ายภาพจอประสาทตา 10/10/2569':'Fundus camera examination date: 10 Oct 2026'));
  for(const value of ['2+','MTB detected','Culture pending','DST pending','LPA pending','Clinician-entered regimen and dose','Fictional retinal findings'])assert.ok(text.includes(value),value);
  assert.ok(text.includes(language==='th'?'สรุปประวัติการเจ็บป่วยและการรักษา':'Clinical Summary and Treatment History'));
  assert.deepEqual(validateDocument(doc),[]);
@@ -54,8 +54,20 @@ test('block availability returns only unused choices and restores removed sectio
  session.activeSections.push('oi');assert.deepEqual(availableBlocks(session,{allowed:['oi']}),[]);session.activeSections=session.activeSections.filter(id=>id!=='oi');assert.deepEqual(availableBlocks(session,{allowed:['oi']}).map(block=>block.id),['oi']);
  const point=[];walk(buildSection('hiv','en'),node=>{if(node.type==='insertionPoint'&&node.attrs.id==='hiv.optional')point.push(node);});assert.equal(point[0].attrs.kind,'section');assert.deepEqual(point[0].attrs.allowed,['oi']);
 });
-for(const [input,th,en]of [['09/10/2026','09/10/2569','09/10/2026'],['09/10/2569','09/10/2569','09/10/2026'],['2026','2569','2026'],['2569','2569','2026'],['10/2569','10/2569','10/2026'],['29/02/2567','29/02/2567','29/02/2024'],['31/12/2026','31/12/2569','31/12/2026']])test(`precision-preserving BE/CE date ${input}`,()=>{
- assert.equal(displayDate(input,'th'),th);assert.equal(displayDate(input,'en'),en);const ce=parseClinicalDate(input).iso;assert.equal(displayDate(ce,'th'),th);assert.equal(parseClinicalDate(displayDate(ce,'th')).iso,ce);
+for(const [input,th,en]of [['09/10/2026','09/10/2569','09 Oct 2026'],['09/10/2569','09/10/2569','09 Oct 2026'],['2026','2569','2026'],['2569','2569','2026'],['10/2569','10/2569','Oct 2026'],['29/02/2567','29/02/2567','29 Feb 2024'],['31/12/2026','31/12/2569','31 Dec 2026']])test(`precision-preserving BE/CE date ${input}`,()=>{
+ assert.equal(displayDate(input,'th'),th);assert.equal(displayDate(input,'en'),en);const ce=parseClinicalDate(input).iso;assert.equal(displayDate(ce,'th'),th);assert.equal(parseClinicalDate(displayDate(ce,'th')).iso,ce);assert.equal(parseClinicalDate(displayDate(ce,'en')).iso,ce);
+});
+for(const [ce,th,en]of [['2026-02-01','01/02/2569','01 Feb 2026'],['2026-01-02','02/01/2569','02 Jan 2026'],['2024-02-29','29/02/2567','29 Feb 2024'],['1957-08-09','09/08/2500','09 Aug 1957'],['2022-09','09/2565','Sep 2022']])test(`approved clinical date matrix ${ce}`,()=>{
+ assert.equal(displayDate(ce,'th'),th);assert.equal(displayDate(ce,'en'),en);assert.equal(parseClinicalDate(th).iso,ce);assert.equal(parseClinicalDate(en).iso,ce);
+});
+test('English clinical dates accept only real calendar days and month abbreviations',()=>{
+ for(const invalid of ['29 Feb 2026','31 Apr 2026','01 Foo 2026','Feb 2026 extra'])assert.equal(parseClinicalDate(invalid),null);
+ assert.equal(parseClinicalDate('29 Feb 2024').iso,'2024-02-29');assert.equal(parseClinicalDate('Sep 2022').precision,'month');
+});
+test('Thai BE input, English CE input and date entry conversion do not double-convert',()=>{
+ assert.equal(normalise('patient.dob','01/02/2569','th'),'2026-02-01');assert.equal(normalise('patient.dob','01 Feb 2026','en'),'2026-02-01');
+ assert.equal(displayDate(normalise('patient.dob','01 Feb 2026','en'),'th'),'01/02/2569');
+ assert.equal(templateProse('Date: ',{th:'วันที่ ',en:'Date: '},sessionOf(make('referral','en'))),'Date: ');
 });
 for(const invalid of ['31/04/2026','29/02/2026','00/01/2026','01/13/2026','13/2026','bad','10/10/26','2026-02-30'])test(`invalid date retained without fabrication: ${invalid}`,()=>{assert.equal(parseClinicalDate(invalid),null);assert.equal(displayDate(invalid,'th'),invalid);});
 for(const [dob,date,age]of [['10/10/2000','09/10/2026',25],['10/10/2543','10/10/2569',26],['10/10/2000','11/10/2026',26],['29/02/2000','28/02/2025',24],['29/02/2000','01/03/2025',25],['10/2000','10/10/2026',null],['2000','10/10/2026',null],['11/10/2026','10/10/2026',null],['31/04/2000','10/10/2026',null]])test(`completed age: ${dob} at ${date}`,()=>assert.equal(calculateAge(dob,date),age));
@@ -85,7 +97,7 @@ test('First documented CD4 at our clinic count, percentage and date omit cleanly
  doc=make('referral','th',{'hiv.initialCD4':'325','hiv.initialCD4Percent':'18%','hiv.initialCD4Date':'10/01/2026','hiv.latestVL':'<20','hiv.latestVLDate':'09/10/2026'},['hiv']);assert.match(output(doc),/ผลตรวจ CD4 ครั้งแรกที่ศูนย์ฯ 325 cells\/mm³ \(18%\) ตรวจเมื่อวันที่ 10\/01\/2569/);assert.match(output(doc),/ผลตรวจ HIV viral load <20 copies\/mL ตรวจเมื่อวันที่ 09\/10\/2569/);assert.doesNotMatch(output(doc),/ล่าสุดเท่ากับ/);
  doc=make('referral','en',{'hiv.initialCD4Percent':'18'},['hiv']);assert.match(output(doc),/First documented CD4 percentage at our clinic: 18%/);
 });
-for(const [values,expected,absent]of [[{'pickup.date':'09/10/2026','pickup.days':'60'},/last collected medication on 09\/10\/2026, with a 60-day supply/,/N\/A/],[{'pickup.date':'09/10/2026','pickup.days':''},/last collected medication on 09\/10\/2026\./,/-day supply/],[{'pickup.date':'','pickup.days':'60'},/A 60-day medication supply was provided/,/last collected medication/],[{'pickup.date':'','pickup.days':''},/Full name/,/last collected medication|medication supply was provided/]])test(`independent pick-up and supply: ${JSON.stringify(values)}`,()=>{const text=output(make('referral','en',values,['pickup']));assert.match(text,expected);assert.doesNotMatch(text,absent);assert.doesNotMatch(text,/adherence|never collected/);});
+for(const [values,expected,absent]of [[{'pickup.date':'09/10/2026','pickup.days':'60'},/last collected medication on 09 Oct 2026, with a 60-day supply/,/N\/A/],[{'pickup.date':'09/10/2026','pickup.days':''},/last collected medication on 09 Oct 2026\./,/-day supply/],[{'pickup.date':'','pickup.days':'60'},/A 60-day medication supply was provided/,/last collected medication/],[{'pickup.date':'','pickup.days':''},/Full name/,/last collected medication|medication supply was provided/]])test(`independent pick-up and supply: ${JSON.stringify(values)}`,()=>{const text=output(make('referral','en',values,['pickup']));assert.match(text,expected);assert.doesNotMatch(text,absent);assert.doesNotMatch(text,/adherence|never collected/);});
 test('approved diagnosis headings use the same English wording in Thai and English referrals',()=>{
  const headings={hiv:'Retroviral Infection',syphilis:'Active Syphilis',mpox:'Suspected Mpox',hbv:'HBV Co-infection',hcvActive:'HCV Co-infection',syphilisHistory:'Treated Syphilis',hcvHistory:'Treated HCV',tbHistory:'Treated TB',tptCompleted:'Tuberculosis Preventive Treatment (TPT)',tptOngoing:'Tuberculosis Preventive Treatment (TPT)',otherHistory:'Other Medical History',tbActive:'TB — on treatment',crag:'Positive serum cryptococcal antigen (CrAg)',cmvr:'Suspected cytomegalovirus retinitis (CMVR)'};
  for(const language of ['th','en'])for(const [id,heading]of Object.entries(headings)){
@@ -128,7 +140,7 @@ test('mpox requires symptoms and risk history and keeps suspicion distinct from 
 });
 test('TB multi-site and TPT partial-date fields keep historical and ongoing status separate',()=>{
  const doc=make('referral','en',{'tb.sites':['Pulmonary','Lymph nodes','Other'],'tb.siteOther':'Skin','tb.regimen':'2HRZE/4HR','tb.completed':'08/08/2566','tpt.completed.regimen':'3HP','tpt.completed.start':'09/2565','tpt.ongoing.regimen':'Other','tpt.ongoing.other':'Clinician-specified regimen','tpt.ongoing.start':'09/2568'},['tbHistory','tptCompleted','tptOngoing']);
- const text=output(doc);for(const part of ['Pulmonary','Lymph nodes','Skin','2HRZE/4HR','08/08/2023','Tuberculosis Preventive Treatment (TPT)','09/2022','09/2025','Clinician-specified regimen'])assert.ok(text.includes(part),part);assert.doesNotMatch(text,/01\/09\/2022|01\/09\/2025|Completed TPT|Ongoing TPT|no history/);
+ const text=output(doc);for(const part of ['Pulmonary','Lymph nodes','Skin','2HRZE/4HR','08 Aug 2023','Tuberculosis Preventive Treatment (TPT)','Sep 2022','Sep 2025','Clinician-specified regimen'])assert.ok(text.includes(part),part);assert.doesNotMatch(text,/01\/09\/2022|01\/09\/2025|Completed TPT|Ongoing TPT|no history/);
 });
 for(const language of ['th','en'])test(`financial assistance remains optional, editable and before the closing: ${language}`,()=>{
  const doc=make('referral',language,{},['admission','financial']);const text=output(doc);assert.ok(text.includes(FINANCIAL[language==='th'?0:1]));assert.ok(text.indexOf(FINANCIAL[language==='th'?0:1])<text.indexOf(language==='th'?'ขอแสดงความนับถือ':'Yours faithfully')); assert.doesNotMatch(text,/funding has been approved|cannot afford|destitute|qualifies/);
@@ -210,7 +222,7 @@ test('PDF conversion is pure even with invalid or omitted values',()=>{const doc
 test('official header/footer preserve the approved logo height, text and layout',()=>{
  const current=readFileSync(new URL('../public/shared/pdf-generator.js',import.meta.url),'utf8'),legacy=readFileSync(new URL('./fixtures/legacy-pdf-generator.cjs',import.meta.url),'utf8');
  const header=source=>source.slice(source.indexOf('    function makeHeader('),source.indexOf('    function makeFooter(')).replace(/fontSize:\s*\d+(?:\.\d+)?/g,'fontSize: APPROVED');assert.equal(header(current),header(legacy).replace('Public Health Center 28 - Krung Thon Buri','Public Health Center 28 Krung Thon Buri').replace('width: 223, margin:', 'height: 223 * 1182 / 5300, margin:'));
- const footer=source=>source.slice(source.indexOf('    function makeFooter('),source.indexOf('    function buildDocDefinition(')),literals=source=>[...source.matchAll(/text\('([^']+)'/g)].map(match=>match[1]);assert.deepEqual(literals(footer(current)),literals(footer(legacy)));assert.equal(footer(current).match(/bold\(`([^`]+)`/)[1],footer(legacy).match(/bold\(`([^`]+)`/)[1]);
+ const footer=source=>source.slice(source.indexOf('    function makeFooter('),source.indexOf('    function buildDocDefinition(')),literals=source=>[...source.matchAll(/text\('([^']+)'/g)].map(match=>match[1]);assert.deepEqual(literals(footer(current)),literals(footer(legacy)));const boldLine=source=>source.match(/bold\(`([^`]+)`/)[1];assert.equal(boldLine(footer(current)),boldLine(footer(legacy)).replace('${printedDate} (DD/MM/YYYY)','${printedDate}'));assert.match(current,/makeFooter\(formatPrintedDate\(generatedAt\)/);assert.doesNotMatch(footer(current),/\(DD\/MM\/YYYY\)/);
 });
 test('examination insertion defaults to today without adding an examination to the template',()=>{
  const date=parseClinicalDate(today()).iso;assert.deepEqual(sectionDefaults('examination'),{'examination.date':date});
@@ -311,12 +323,12 @@ test('referral required information matches the original selected-language physi
 test('certificate wording uses the sample, preserves diagnoses and expands tuberculosis',()=>{
  const doc=make('medical','th',{'examination.date':'09/10/2026','examination.findings':'ไข้และปวดศีรษะ','examination.diagnosis':'Influenza','leave.start':'10/10/2026','leave.end':'12/10/2026','doctor.comments':'พักผ่อนให้เพียงพอ'},['examination','leave','comments','attendance']);
  const text=output(doc);for(const phrase of ['ข้าพเจ้า','ใบอนุญาตประกอบวิชาชีพเวชกรรมเลขที่','ได้รับการตรวจรักษา','อาการและผลการตรวจร่างกาย','การวินิจฉัยโรค','ความเห็นเพิ่มเติม','เห็นสมควรให้ผู้ป่วยหยุดพักรักษาตัว','รวมเป็นเวลาทั้งสิ้น 3 วัน','ขอแสดงความนับถือ','Influenza'])assert.ok(text.includes(phrase),phrase);
- assert.match(output(make('medical','en',{'treatment.tbDate':'09/10/2026'},['tbTreatment'])),/successfully completed a course of treatment for tuberculosis on 09\/10\/2026/);
+ assert.match(output(make('medical','en',{'treatment.tbDate':'09/10/2026'},['tbTreatment'])),/successfully completed a course of treatment for tuberculosis on 09 Oct 2026/);
  assert.doesNotMatch(output(make('medical')),/was examined|attended|received treatment/);
 });
 test('partial dates keep grammatical precision and singular quantities are natural',()=>{
  const doc=make('referral','en',{'hiv.diagnosed':'2020','hiv.artStart':'03/2020','hiv.initialCD4':'325','hiv.initialCD4Date':'2026','oi.tablets':'1','pickup.date':'','pickup.days':'1'},['hiv','oi','pickup']);
- const text=output(doc);assert.match(text,/Initial diagnosis recorded in 2020/);assert.match(text,/ART commenced in 03\/2020/);assert.match(text,/measured in 2026/);assert.match(text,/1 tablet once daily/);assert.match(text,/1-day medication supply was provided\./);assert.doesNotMatch(text,/on 2020|01\/03\/2020|1 tablets|1 days/);
+ const text=output(doc);assert.match(text,/Initial diagnosis recorded in 2020/);assert.match(text,/ART commenced in Mar 2020/);assert.match(text,/measured in 2026/);assert.match(text,/1 tablet once daily/);assert.match(text,/1-day medication supply was provided\./);assert.doesNotMatch(text,/on 2020|01\/03\/2020|1 tablets|1 days/);
  assert.equal(normalise('patient.age',0,'en'),'0');
 });
 test('required travel medicine names and Other details cannot be bypassed by removing their fields',()=>{
@@ -341,7 +353,7 @@ for(const language of ['th','en'])test(`consultation and leave certificate uses 
 for(const language of ['th','en'])test(`treatment-only certificate does not assert examination, fitness or clearance: ${language}`,()=>{
  const doc=make('medical',language,{'treatment.syphilisDate':'06/06/2026','treatment.syphilisNotes':'Documented administered treatment','treatment.tbDate':'01/06/2025','treatment.tbNotes':'Documented completion record','syphilis.regimen':'Benzathine','syphilis.start':'10/10/2026'},['syphilisTreatment','tbTreatment']);
  const text=output(doc);
- for(const phrase of language==='th'?['ใบรับรองแพทย์','ผู้ป่วยได้รับการรักษาโรคซิฟิลิส','จนครบตามแผนการรักษา เมื่อวันที่ 01/06/2568']:['Medical Certificate','certify the following clinical information','was administered treatment for syphilis','successfully completed a course of treatment for tuberculosis on 01/06/2025'])assert.ok(text.includes(phrase),phrase);
+ for(const phrase of language==='th'?['ใบรับรองแพทย์','ผู้ป่วยได้รับการรักษาโรคซิฟิลิส','จนครบตามแผนการรักษา เมื่อวันที่ 01/06/2568']:['Medical Certificate','certify the following clinical information','was administered treatment for syphilis','successfully completed a course of treatment for tuberculosis on 01 Jun 2025'])assert.ok(text.includes(phrase),phrase);
  assert.doesNotMatch(text,/clinically examined|unfit for work|Benzathine penicillin G|disease-free|clearance|cured|ได้ทำการตรวจร่างกาย|สมควรหยุดพักรักษาตัว/);
  assert.deepEqual(validateDocument(doc),[]);
 });
