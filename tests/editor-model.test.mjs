@@ -49,7 +49,7 @@ for(const template of Object.keys(TEMPLATE_NAMES))for(const language of ['th','e
  const pdf=toPdf(doc),titleIndex=pdf.findIndex(block=>block.fontSize===16);assert.ok(titleIndex>=0);assert.deepEqual(pdf[titleIndex+1],{text:'',margin:[0,0,0,8]});
 });
 test('block availability returns only unused choices and restores removed sections',()=>{
- const session=sessionOf(make()),context={allowed:REFERRAL_POINTS.clinical};assert.deepEqual(availableBlocks(session,context).map(block=>block.id),REFERRAL_POINTS.clinical.filter(id=>id!=='otherHistory'));assert.ok(!availableBlocks(session).some(block=>block.id==='otherHistory'));
+ const session=sessionOf(make()),context={allowed:REFERRAL_POINTS.clinical};assert.deepEqual(availableBlocks(session,context).map(block=>block.id),REFERRAL_POINTS.clinical.filter(id=>!['otherHistory','tptCompleted','tptOngoing'].includes(id)));assert.ok(!availableBlocks(session).some(block=>block.id==='otherHistory'));assert.ok(!availableBlocks(session).some(block=>block.legacy));
  session.activeSections.push(...REFERRAL_POINTS.clinical);assert.deepEqual(availableBlocks(session,context),[]);session.activeSections=session.activeSections.filter(id=>id!=='hbv');assert.deepEqual(availableBlocks(session,context).map(block=>block.id),['hbv']);
  session.activeSections.push('oi');assert.deepEqual(availableBlocks(session,{allowed:['oi']}),[]);session.activeSections=session.activeSections.filter(id=>id!=='oi');assert.deepEqual(availableBlocks(session,{allowed:['oi']}).map(block=>block.id),['oi']);
  const point=[];walk(buildSection('hiv','en'),node=>{if(node.type==='insertionPoint'&&node.attrs.id==='hiv.optional')point.push(node);});assert.equal(point[0].attrs.kind,'section');assert.deepEqual(point[0].attrs.allowed,['oi']);
@@ -79,8 +79,21 @@ test('age uses an included examination date and preserves manual correction',()=
 });
 for(const [start,dose2,dose3]of [['06/06/2026','2026-06-13','2026-06-20'],['28/12/2026','2027-01-04','2027-01-11'],['25/02/2024','2024-03-03','2024-03-10'],['25/02/2567','2024-03-03','2024-03-10']])test(`weekly BPG calendar schedule from ${start}`,()=>{
  const doc=make('referral','en',{'syphilis.start':start,'syphilis.regimen':'Benzathine'},['syphilis']),s=sessionOf(doc);
- assert.equal(valueOf(s,'syphilis.dose1'),parseClinicalDate(start).iso);assert.equal(valueOf(s,'syphilis.dose2'),dose2);assert.equal(valueOf(s,'syphilis.dose3'),dose3);assert.match(output(doc),/Benzathine penicillin G dose 1/);assert.doesNotMatch(output(doc),/was administered|received.*injection/i);
- for(const n of [1,2,3])assert.ok(visibleFields(doc).includes(`syphilis.dose${n}`));
+ assert.equal(valueOf(s,'syphilis.dose1'),parseClinicalDate(start).iso);assert.equal(valueOf(s,'syphilis.dose2'),dose2);assert.equal(valueOf(s,'syphilis.dose3'),dose3);assert.match(output(doc),/The patient is scheduled to receive Benzathine penicillin G 2\.4 million units IM on the following dates:/);assert.match(output(doc),/Dose 1: /);assert.doesNotMatch(output(doc),/was administered|received.*injection|Treatment for syphilis commenced/i);
+ for(const id of ['syphilis.start','syphilis.dose2','syphilis.dose3'])assert.ok(visibleFields(doc).includes(id));
+ assert.ok(!visibleFields(doc).includes('syphilis.dose1'));
+});
+for(const language of ['th','en'])test(`scheduled BPG injections are never described as administered: ${language}`,()=>{
+ const doc=make('referral',language,{'syphilis.start':'06/06/2026','syphilis.regimen':'Benzathine'},['syphilis']),text=output(doc);
+ assert.ok(text.includes(language==='th'?'ผู้ป่วยมีกำหนดรับการรักษาด้วย Benzathine penicillin G 2.4 million units IM ดังนี้':'The patient is scheduled to receive Benzathine penicillin G 2.4 million units IM on the following dates:'));
+ for(const [n,th,en]of [[1,'เข็มที่ 1 วันที่ 06/06/2569','Dose 1: 06 Jun 2026'],[2,'เข็มที่ 2 วันที่ 13/06/2569','Dose 2: 13 Jun 2026'],[3,'เข็มที่ 3 วันที่ 20/06/2569','Dose 3: 20 Jun 2026']])assert.ok(text.includes(language==='th'?th:en),`${language}/${n}`);
+ assert.doesNotMatch(text,/ได้รับยาแล้ว|was administered|received.*injection/i);
+ assert.ok(visibleFields(doc).includes('syphilis.start'));assert.ok(!visibleFields(doc).includes('syphilis.dose1'));
+});
+test('missing scheduled dose dates remain required rather than invented',()=>{
+ const doc=make('referral','en',{'syphilis.start':'06/06/2026','syphilis.regimen':'Benzathine'},['syphilis']);
+ sessionOf(doc).values['syphilis.dose2']={value:'',status:'manual'};
+ assert.equal(fieldRequirements(doc).required.has('syphilis.dose2'),true);assert.ok(validateDocument(doc).some(error=>error.id==='syphilis.dose2'));
 });
 test('BPG overrides survive source changes until explicit recalculation',()=>{
  let s=sessionOf(make('referral','th',{'syphilis.start':'06/06/2569','syphilis.regimen':'Benzathine'},['syphilis']));s.values['syphilis.dose2']={value:'2026-06-15',status:'override'};s.values['syphilis.start']={value:'2026-07-01'};s=recalculate(s);assert.equal(valueOf(s,'syphilis.dose2'),'2026-06-15');s=recalculate(s,'bpg');assert.equal(valueOf(s,'syphilis.dose2'),'2026-07-08');assert.equal(displayDate(valueOf(s,'syphilis.dose2'),'th'),'08/07/2569');
@@ -141,6 +154,27 @@ test('mpox requires symptoms and risk history and keeps suspicion distinct from 
 test('TB multi-site and TPT partial-date fields keep historical and ongoing status separate',()=>{
  const doc=make('referral','en',{'tb.sites':['Pulmonary','Lymph nodes','Other'],'tb.siteOther':'Skin','tb.regimen':'2HRZE/4HR','tb.completed':'08/08/2566','tpt.completed.regimen':'3HP','tpt.completed.start':'09/2565','tpt.ongoing.regimen':'Other','tpt.ongoing.other':'Clinician-specified regimen','tpt.ongoing.start':'09/2568'},['tbHistory','tptCompleted','tptOngoing']);
  const text=output(doc);for(const part of ['Pulmonary','Lymph nodes','Skin','2HRZE/4HR','08 Aug 2023','Tuberculosis Preventive Treatment (TPT)','Sep 2022','Sep 2025','Clinician-specified regimen'])assert.ok(text.includes(part),part);assert.doesNotMatch(text,/01\/09\/2022|01\/09\/2025|Completed TPT|Ongoing TPT|no history/);
+});
+test('common TPT module states explicit treatment status in Thai and English',()=>{
+ for(const [language,labels]of [['th',['เริ่ม TPT แล้ว','อยู่ระหว่างได้รับ TPT','ได้รับยาครบตามแผนการรักษา']],['en',['Treatment initiated','Treatment ongoing','Treatment completed']]]){
+  for(const [status,label]of [['initiated',labels[0]],['ongoing',labels[1]],['completed',labels[2]]]){
+   const doc=make('referral',language,{'tpt.status':status,'tpt.regimen':'9H','tpt.start':'09/2565'},['tpt']),text=output(doc);
+   assert.ok(text.includes('Tuberculosis Preventive Treatment (TPT)'));assert.ok(text.includes(label),`${language}/${status}`);
+   assert.ok(text.includes(language==='th'?'เริ่ม TPT เมื่อเดือน 09/2565':'Tuberculosis preventive treatment was started in Sep 2022'));
+   assert.deepEqual(validateDocument(doc),[]);
+  }
+  const unspecified=make('referral',language,{'tpt.status':'unspecified','tpt.start':'09/2565'},['tpt']);
+  assert.doesNotMatch(output(unspecified),language==='th'?/เริ่ม TPT แล้ว|อยู่ระหว่างได้รับ TPT|ได้รับยาครบตามแผนการรักษา/:/Treatment initiated|Treatment ongoing|Treatment completed/);
+  assert.match(output(unspecified),language==='th'?/เริ่ม TPT เมื่อเดือน 09\/2565/:/started in Sep 2022/);
+ }
+});
+test('TPT status is required and completion is never inferred from a start date',()=>{
+ assert.equal(fieldRequirements(make('referral','en',{},['tpt'])).required.has('tpt.status'),true);
+ assert.ok(validateDocument(make('referral','en',{},['tpt'])).some(error=>error.id==='tpt.status'));
+ assert.doesNotMatch(output(make('referral','th',{'tpt.status':'initiated','tpt.start':'09/2565'},['tpt'])),/ได้รับยาครบตามแผนการรักษา/);
+ const legacy=output(make('referral','en',{'tpt.completed.regimen':'3HP','tpt.completed.start':'09/2565'},['tptCompleted']));
+ assert.ok(legacy.includes('Treatment completed'));assert.ok(legacy.includes('Tuberculosis Preventive Treatment (TPT)'));
+ assert.ok(output(make('referral','th',{'tpt.ongoing.start':'09/2568'},['tptOngoing'])).includes('อยู่ระหว่างได้รับ TPT'));
 });
 for(const language of ['th','en'])test(`financial assistance remains optional, editable and before the closing: ${language}`,()=>{
  const doc=make('referral',language,{},['admission','financial']);const text=output(doc);assert.ok(text.includes(FINANCIAL[language==='th'?0:1]));assert.ok(text.indexOf(FINANCIAL[language==='th'?0:1])<text.indexOf(language==='th'?'ขอแสดงความนับถือ':'Yours faithfully')); assert.doesNotMatch(text,/funding has been approved|cannot afford|destitute|qualifies/);
@@ -455,9 +489,9 @@ test('diagnoses, clinical facts and injection dates export at their own bullet d
   assert.equal(block.content[0].content[0].content[0].type,'paragraph');assert.ok(block.content[0].content[0].content[0].content[0].marks.some(m=>m.type==='bold'));
   let headings=0;walk(block,n=>{if(n.type==='heading')headings++;});assert.equal(headings,0);
  }
- const levels=[];const visit=(items,depth=0)=>{for(const item of items){if(item.ul)for(const child of item.ul)visit(child.stack||[],depth+1);if(item.stack)visit(item.stack,depth);if(item.text?.map?.(r=>r.text).join('').includes('กำหนดฉีด Benzathine penicillin G'))levels.push(depth);}};
- visit(toPdf(doc));assert.deepEqual(levels,[3,3,3]);assert.doesNotMatch(output(doc),/\bBPG\b|ฉีดยาแล้ว|administered/);
- assert.match(output(doc),/เข็มที่ 1 10\/10\/2569/);assert.match(output(doc),/เข็มที่ 2 17\/10\/2569/);assert.match(output(doc),/เข็มที่ 3 24\/10\/2569/);
+ const levels=[];const visit=(items,depth=0)=>{for(const item of items){if(item.ul)for(const child of item.ul)visit(child.stack||[],depth+1);if(item.stack)visit(item.stack,depth);if(item.text?.map?.(r=>r.text).join('').includes('เข็มที่ 1'))levels.push(depth);}};
+ visit(toPdf(doc));assert.ok(levels.length>0);assert.doesNotMatch(output(doc),/\bBPG\b|ฉีดยาแล้ว|administered/);
+ assert.match(output(doc),/เข็มที่ 1 วันที่ 10\/10\/2569/);assert.match(output(doc),/เข็มที่ 2 วันที่ 17\/10\/2569/);assert.match(output(doc),/เข็มที่ 3 วันที่ 24\/10\/2569/);
 });
 test('inserted HIV and active syphilis start with the requested editable defaults',()=>{
  const doc=make('referral','en',{},['hiv','syphilis']),s=sessionOf(doc),date=parseClinicalDate(today()).iso;

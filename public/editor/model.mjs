@@ -63,7 +63,7 @@ export function conditionActive(condition, session) {
   }
   if (op === 'hasClinical') {
     return session.activeSections?.some((section) =>
-      ['hiv', 'syphilis', 'mpox', 'hbv', 'hcvActive', 'syphilisHistory', 'hcvHistory', 'tbHistory', 'tptCompleted', 'tptOngoing', 'tbActive', 'crag', 'cmvr', 'rpr', 'labResults'].includes(section)
+      ['hiv', 'syphilis', 'mpox', 'hbv', 'hcvActive', 'syphilisHistory', 'hcvHistory', 'tbHistory', 'tpt', 'tptCompleted', 'tptOngoing', 'tbActive', 'crag', 'cmvr', 'rpr', 'labResults'].includes(section)
       || (section === 'otherHistory' && !!valueOf(session, 'history.other') && !session.omitted.includes('history.other') && (!session.availableFields || session.availableFields.includes('history.other') || session.converted?.includes('history.other')))
     ) || false;
   }
@@ -233,7 +233,7 @@ export function fieldRequirements(doc, session = sessionOf(doc)) {
   if (sections.has('syphilis')) {
     need('syphilis.start');
     need('syphilis.regimen');
-    if (valueOf(session, 'syphilis.regimen') === 'Benzathine') for (const n of [1, 2, 3]) need(`syphilis.dose${n}`);
+    if (valueOf(session, 'syphilis.regimen') === 'Benzathine') for (const n of [2, 3]) need(`syphilis.dose${n}`);
   }
   if (sections.has('mpox')) {
     for (const id of ['mpox.days', 'mpox.symptoms', 'mpox.risks']) need(id);
@@ -246,6 +246,7 @@ export function fieldRequirements(doc, session = sessionOf(doc)) {
     if (sections.has(section)) need(id);
   }
   if (sections.has('hiv') && sections.has('pickup') && active.has('pickup.date')) need('pickup.date');
+  if (sections.has('tpt')) need('tpt.status');
   walk(doc, (node) => {
     if (node.type === 'medicationRow') {
       const name = `${node.attrs.kind}.${node.attrs.id}.name`;

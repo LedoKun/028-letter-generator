@@ -7,7 +7,7 @@ export const FINANCIAL = [
 ];
 
 export const REFERRAL_POINTS = {
-  clinical: ['hiv', 'syphilis', 'mpox', 'hbv', 'hcvActive', 'syphilisHistory', 'hcvHistory', 'tbHistory', 'tptCompleted', 'tptOngoing', 'otherHistory', 'tbActive', 'crag', 'cmvr', 'rpr', 'labResults'],
+  clinical: ['hiv', 'syphilis', 'mpox', 'hbv', 'hcvActive', 'syphilisHistory', 'hcvHistory', 'tbHistory', 'tptCompleted', 'tptOngoing', 'tpt', 'otherHistory', 'tbActive', 'crag', 'cmvr', 'rpr', 'labResults'],
   medications: ['otherMedications'],
   closing: ['admission', 'financial', 'physician'],
   enclosures: ['lab', 'attachments'],
@@ -114,6 +114,7 @@ const names = {
   tbHistory: ['Treated TB', 'Treated TB'],
   tptCompleted: ['Tuberculosis Preventive Treatment (TPT)', 'Tuberculosis Preventive Treatment (TPT)'],
   tptOngoing: ['Tuberculosis Preventive Treatment (TPT)', 'Tuberculosis Preventive Treatment (TPT)'],
+  tpt: ['Tuberculosis Preventive Treatment (TPT)', 'Tuberculosis Preventive Treatment (TPT)'],
   otherHistory: ['Other Medical History', 'Other Medical History'],
   art: ['สูตรยา ART ปัจจุบัน', 'Current ART regimen'],
   oi: ['TMX/SMP 80/400 mg', 'TMX/SMP 80/400 mg'],
@@ -137,21 +138,22 @@ const names = {
   labResults: ['ผลตรวจทางห้องปฏิบัติการอื่น ๆ', 'Additional laboratory results'],
 };
 
-const legacy = [
-  'includeRetroviral', 'includeSyphilisActive', 'includeSuspectedMpox', 'includeHBV', 'includeHCVActive',
-  'includeTreatedSyphilis', 'includeTreatedHCV', 'includeTreatedTB', 'includeCompletedTPT', 'includeOngoingTPT', 'includeOtherHistory',
-];
+const originalIdBySection = {
+  hiv: ['includeRetroviral'], syphilis: ['includeSyphilisActive'], mpox: ['includeSuspectedMpox'], hbv: ['includeHBV'],
+  hcvActive: ['includeHCVActive'], syphilisHistory: ['includeTreatedSyphilis'], hcvHistory: ['includeTreatedHCV'],
+  tbHistory: ['includeTreatedTB'], tptCompleted: ['includeCompletedTPT'], tptOngoing: ['includeOngoingTPT'],
+  otherHistory: ['includeOtherHistory'], oi: ['includeTmxSmp'], pickup: ['includeLastMedicinePickup'],
+  admission: ['includeReferralForAdmission'], lab: ['attachmentLabResults'], attachments: ['attachmentOther'],
+  examination: ['includeConsultationDiagnosis'], leave: ['includeAdvisedRest'],
+  syphilisTreatment: ['includeSyphilisTreatment'], tbTreatment: ['includeTBTreatment'],
+  comments: ['includeDoctorComment'], travelMedications: ['includeMedications'],
+};
 
-export const SECTIONS = Object.fromEntries(Object.entries(names).map(([id, labels], i) => [id, {
+export const SECTIONS = Object.fromEntries(Object.entries(names).map(([id, labels]) => [id, {
   id,
   labels,
   allowsFreeFormContent: true,
-  originalIds: i < 11 ? [legacy[i]] : ({
-    oi: ['includeTmxSmp'], pickup: ['includeLastMedicinePickup'], admission: ['includeReferralForAdmission'],
-    lab: ['attachmentLabResults'], attachments: ['attachmentOther'], examination: ['includeConsultationDiagnosis'],
-    leave: ['includeAdvisedRest'], syphilisTreatment: ['includeSyphilisTreatment'], tbTreatment: ['includeTBTreatment'],
-    comments: ['includeDoctorComment'], travelMedications: ['includeMedications'],
-  }[id] || []),
+  originalIds: originalIdBySection[id] || [],
   documents: ['examination', 'leave', 'syphilisTreatment', 'tbTreatment', 'comments', 'attendance'].includes(id)
     ? ['medical']
     : id === 'travelMedications'
@@ -159,7 +161,8 @@ export const SECTIONS = Object.fromEntries(Object.entries(names).map(([id, label
       : ['financial', 'admission', 'attachments', 'lab', 'tbActive', 'crag', 'cmvr', 'rpr', 'labResults'].includes(id)
         ? ['referral', 'freeform']
         : ['referral'],
-  disease: i < 11 || ['tbActive', 'crag', 'cmvr'].includes(id),
+  disease: ['hiv', 'syphilis', 'mpox', 'hbv', 'hcvActive', 'syphilisHistory', 'hcvHistory', 'tbHistory', 'tptCompleted', 'tptOngoing', 'otherHistory', 'tbActive', 'crag', 'cmvr', 'tpt'].includes(id),
+  legacy: ['tptCompleted', 'tptOngoing'].includes(id),
   closing: ['admission', 'financial', 'attachments', 'lab'].includes(id),
 }]));
 
@@ -244,15 +247,20 @@ export function buildSection(id, language) {
       buildSection('pickup', language)
     );
   } else if (id === 'syphilis') {
+    const startLine = dateLine('syphilis.start', 'เริ่มการรักษาโรคซิฟิลิสเมื่อวันที่ ', 'Treatment for syphilis commenced on ', 'เริ่มการรักษาเมื่อ ', 'Treatment commenced in ');
+    const regimenLine = line('syphilis.regimen', 'ได้รับการรักษาด้วย ', 'The prescribed treatment regimen is ', '', '.');
     content.push(
-      dateLine('syphilis.start', 'เริ่มการรักษาโรคซิฟิลิสเมื่อวันที่ ', 'Treatment for syphilis commenced on ', 'เริ่มการรักษาเมื่อ ', 'Treatment commenced in '),
-      line('syphilis.regimen', 'ได้รับการรักษาด้วย ', 'The prescribed treatment regimen is ', '', '.')
+      P([G('syphilis.regimen', [
+        B('ผู้ป่วยมีกำหนดรับการรักษาด้วย ', 'The patient is scheduled to receive '),
+        F('syphilis.regimen'),
+        T(' ดังนี้', ' on the following dates:'),
+      ], ['equals', 'syphilis.regimen', 'Benzathine'])]),
+      { ...startLine, attrs: { ...startLine.attrs, condition: ['notEquals', 'syphilis.regimen', 'Benzathine'] } },
+      { ...regimenLine, attrs: { ...regimenLine.attrs, condition: ['notEquals', 'syphilis.regimen', 'Benzathine'] } }
     );
-    const schedule = [1, 2, 3].map((n) => line(`syphilis.dose${n}`, `กำหนดฉีด Benzathine penicillin G เข็มที่ ${n} `, `Benzathine penicillin G dose ${n} (scheduled): `));
-    content.push({
-      type: 'bulletList',
-      content: [{ type: 'listItem', attrs: { condition: ['equals', 'syphilis.regimen', 'Benzathine'] }, content: [P([B('กำหนดการฉีดยา', 'Injection schedule:')]), ...bullets(schedule)] }],
-    });
+    // The first scheduled dose is the treatment start date so schedule recalculation stays editable.
+    const schedule = [1, 2, 3].map((n) => line(n === 1 ? 'syphilis.start' : `syphilis.dose${n}`, `เข็มที่ ${n} วันที่ `, `Dose ${n}: `));
+    for (const dose of schedule) content.push({ ...dose, attrs: { ...dose.attrs, condition: ['equals', 'syphilis.regimen', 'Benzathine'] } });
   } else if (id === 'rpr') {
     content.push(
       P([
@@ -338,9 +346,17 @@ export function buildSection(id, language) {
       line('tb.regimen', 'เคยได้รับการรักษาด้วยสูตรยา ', 'The patient was treated with ', '', '.'),
       dateLine('tb.completed', 'รักษาวัณโรคครบตามแผนเมื่อวันที่ ', 'Tuberculosis treatment was completed on ', 'รักษาวัณโรคครบตามแผนเมื่อ ', 'Tuberculosis treatment completed in ')
     );
+  } else if (id === 'tpt') {
+    content.push(
+      P([G('tpt.status', [F('tpt.status')], ['notEquals', 'tpt.status', 'unspecified'])]),
+      line('tpt.regimen', 'ผู้ป่วยได้รับ TPT สูตร ', 'The tuberculosis preventive treatment regimen is ', '', '.', null, ['notEquals', 'tpt.regimen', 'Other']),
+      line('tpt.other', 'ผู้ป่วยได้รับ TPT สูตร ', 'The tuberculosis preventive treatment regimen is ', '', '.', ['equals', 'tpt.regimen', 'Other']),
+      line('tpt.start', 'เริ่ม TPT เมื่อเดือน ', 'Tuberculosis preventive treatment was started in ', '', '.')
+    );
   } else if (id === 'tptCompleted' || id === 'tptOngoing') {
     const prefix = id === 'tptCompleted' ? 'completed' : 'ongoing';
     content.push(
+      P([T(...(id === 'tptCompleted' ? ['ได้รับยาครบตามแผนการรักษา', 'Treatment completed'] : ['อยู่ระหว่างได้รับ TPT', 'Treatment ongoing']))]),
       line(`tpt.${prefix}.regimen`, 'ผู้ป่วยได้รับ TPT สูตร ', 'The tuberculosis preventive treatment regimen is ', '', '.', null, ['notEquals', `tpt.${prefix}.regimen`, 'Other']),
       line(`tpt.${prefix}.other`, 'ผู้ป่วยได้รับ TPT สูตร ', 'The tuberculosis preventive treatment regimen is ', '', '.', ['equals', `tpt.${prefix}.regimen`, 'Other']),
       line(`tpt.${prefix}.start`, 'เริ่ม TPT เมื่อเดือน ', 'Tuberculosis preventive treatment was started in ', '', '.')
@@ -550,7 +566,8 @@ export const INSERT_BLOCKS = {
 export function availableBlocks(session, context = {}) {
   return Object.values(INSERT_BLOCKS).filter(
     (section) =>
-      section.id !== 'otherHistory'
+      !section.legacy
+      && section.id !== 'otherHistory'
       && section.documents.includes(session.template)
       && !session.activeSections?.includes(section.id)
       && (!context.allowed || context.allowed.includes(section.id))

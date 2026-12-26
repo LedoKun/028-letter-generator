@@ -85,7 +85,7 @@ test('doctor prefix and licence parentheses remain correct after language switch
 });
 test('legacy BPG label remains editable and completes to its original canonical regimen',async({page})=>{
  await open(page,'referral','en');await page.evaluate(()=>{clinical.addSections(['syphilis']);clinical.setValue('syphilis.start','06/06/2026');});
- const field=page.locator('[data-field-id="syphilis.regimen"] .field-content');await field.click();await page.keyboard.insertText('Benzathine penicillin G 2.4 million units IM');await page.keyboard.press('Tab');
+ const field=page.locator('[data-field-id="syphilis.regimen"] .field-content').filter({visible:true}).first();await field.click();await page.keyboard.insertText('Benzathine penicillin G 2.4 million units IM');await page.keyboard.press('Tab');
  expect(await page.evaluate(()=>clinical.editor.state.doc.firstChild.attrs.values['syphilis.regimen'].value)).toBe('Benzathine');
  await expect(page.locator('[data-field-id="syphilis.dose2"] .field-content')).toHaveText('13 Jun 2026');
 });
@@ -94,7 +94,7 @@ for(const language of ['th','en']){
   await open(page,'referral',language);await expect(page.locator('.tiptap [data-section-id="lab"]')).toHaveCount(1);
   await openInsert(page,'clinical');
   const ids=await page.locator('[data-section-choice]').evaluateAll(nodes=>nodes.map(n=>n.dataset.sectionChoice));
-  expect(ids).toEqual(['hiv','syphilis','mpox','hbv','hcvActive','syphilisHistory','hcvHistory','tbHistory','tbActive','crag','cmvr','tptCompleted','tptOngoing','rpr','labResults']);
+  expect(ids).toEqual(['hiv','syphilis','mpox','hbv','hcvActive','syphilisHistory','hcvHistory','tbHistory','tpt','tbActive','crag','cmvr','rpr','labResults']);
   for(const id of ids)await page.locator(`[data-section-choice="${id}"]`).check();
   await page.getByRole('dialog',{name:'Insert'}).getByRole('button',{name:'Insert selected blocks',exact:true}).click();
   const group=page.locator('.tiptap [data-clinical-group="clinical"]');
@@ -106,7 +106,8 @@ for(const language of ['th','en']){
   const field=id=>page.locator(`.tiptap [data-field-id="${id}"] .field-content`).filter({visible:true}).first();
   await expect(field('pickup.date')).toHaveText(language==='th'?'10/10/2569':'10 Oct 2026');await expect(field('pickup.days')).toHaveText('60');
   await expect(field('syphilis.start')).toHaveText(language==='th'?'10/10/2569':'10 Oct 2026');await expect(field('syphilis.dose2')).toHaveText(language==='th'?'17/10/2569':'17 Oct 2026');
-  const schedule=page.locator('[data-section-id="syphilis"] > ul > li > ul').filter({hasText:language==='th'?'กำหนดการฉีดยา':'Injection schedule'});await expect(schedule.locator('ul .clinical-field')).toHaveCount(3);
+  await expect(page.locator('[data-section-id="syphilis"]')).toContainText(language==='th'?'ผู้ป่วยมีกำหนดรับการรักษาด้วย Benzathine':'The patient is scheduled to receive Benzathine');
+  for(const n of [1,2,3])await expect(field(n===1?'syphilis.start':`syphilis.dose${n}`)).toBeVisible();
   expect(await pdfText(page)).not.toMatch(/\bBPG\b|was administered/);
   await set(page,{'pickup.date':'09/10/2026','pickup.days':'30','syphilis.dose2':'18/10/2026'});
   for(const id of ['hiv','syphilis']){await page.locator(`[data-section-control="${id}"]`).getByRole('button',{name:/^Remove:/}).click();await page.getByRole('button',{name:id==='hiv'?'Restore: Retroviral Infection':'Restore: Active Syphilis',exact:true}).click();}
