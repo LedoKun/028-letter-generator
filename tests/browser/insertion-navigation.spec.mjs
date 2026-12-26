@@ -1,8 +1,9 @@
 import {openInsert} from './insert-helpers.mjs';
+import { removeSection } from './section-helpers.mjs';
 import {test,expect} from '@playwright/test';
 async function open(page,language='en',type='referral'){
  await page.clock.install({time:new Date('2026-10-10T03:00:00Z')});await page.addInitScript(language=>localStorage.setItem('documentLanguage',language),language);
- await page.goto(type==='medical'?'/medical-certificate/':'/referral/');await expect(page.locator('.tiptap')).toBeFocused();await page.locator('.section-panel > details').evaluate(details=>details.open=true);
+ await page.goto(type==='medical'?'/medical-certificate/':'/referral/');await expect(page.locator('.tiptap')).toBeFocused();
 }
 const field=(page,id)=>page.locator(`.tiptap [data-field-id="${id}"]`).filter({visible:true}).first();
 const point=(page,id)=>page.locator(`.tiptap [data-insertion-point="${id}"] > button`);
@@ -33,7 +34,7 @@ for(const language of ['th','en']){
   await page.keyboard.press('/');await page.keyboard.press('ArrowDown');await page.keyboard.press('Tab');await expect(page.locator('[data-section-id="attachments"]')).toHaveCount(1);expect(await active(page)).toBe('attachments.other');
  });
  test(`keyboard restoration retains existing values and excludes disallowed blocks: ${language}`,async({page})=>{
-  await open(page,language);await page.evaluate(()=>{clinical.addSections(['hcvHistory']);clinical.setValue('hcv.regimen','Preserved regimen');});await page.locator('[data-section-control="hcvHistory"]').getByRole('button',{name:/^Remove:/}).click();await openInsert(page,'clinical');
+  await open(page,language);await page.evaluate(()=>{clinical.addSections(['hcvHistory']);clinical.setValue('hcv.regimen','Preserved regimen');});await removeSection(page,'hcvHistory');await openInsert(page,'clinical');
   await expect(blockMenu(page).locator('[data-section-choice="physician"]')).toHaveCount(0);await blockMenu(page).getByLabel('Search insert options').fill('Treated HCV');await page.keyboard.press('ArrowDown');await page.keyboard.press('Tab');
   expect(await active(page)).toBe('hcv.regimen');await expect(field(page,'hcv.regimen').locator('.field-content')).toHaveText('Preserved regimen');
  });

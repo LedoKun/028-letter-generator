@@ -1,7 +1,7 @@
 import {insertAction} from './insert-helpers.mjs';
 import {test,expect} from '@playwright/test';
 async function open(page,language='en'){
- await page.clock.install({time:new Date('2026-10-10T03:00:00Z')});await page.addInitScript(language=>localStorage.setItem('documentLanguage',language),language);await page.goto('/referral/');await expect(page.locator('.tiptap')).toBeFocused();await page.locator('.section-panel > details').evaluate(details=>details.open=true);await page.waitForFunction(()=>clinical.layout.stable);
+ await page.clock.install({time:new Date('2026-10-10T03:00:00Z')});await page.addInitScript(language=>localStorage.setItem('documentLanguage',language),language);await page.goto('/referral/');await expect(page.locator('.tiptap')).toBeFocused();await page.waitForFunction(()=>clinical.layout.stable);
 }
 const slider=page=>page.getByRole('slider',{name:'Document zoom',exact:true});
 const percentage=page=>page.locator('.format-tools .zoom-controls output');
@@ -49,13 +49,14 @@ for(const language of ['th','en']){
   await page.getByRole('button',{name:'PDF Preview',exact:true}).click();await expect(page.locator('.preview-frame')).toBeVisible();
   const captured=await page.getByRole('dialog').evaluate(dialog=>{const event=new KeyboardEvent('keydown',{key:'+',code:'Equal',ctrlKey:true,bubbles:true,cancelable:true});dialog.dispatchEvent(event);return event.defaultPrevented;});expect(captured).toBe(false);await expect(percentage(page)).toHaveText('110%');await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();
  });
- test(`the sidebar floats above the enlarged page and scrolling reveals the covered edge: ${language}`,async({page})=>{
+ test(`the document workspace fills the width without an editor sidebar: ${language}`,async({page})=>{
   await open(page,language);await zoom(page,200);
-  const geometry=await page.evaluate(()=>{const canvas=document.querySelector('.canvas-scroll').getBoundingClientRect(),workspace=document.querySelector('.editor-workspace').getBoundingClientRect(),sidebar=document.querySelector('.editor-sidebar').getBoundingClientRect(),paper=document.querySelector('.paper').getBoundingClientRect(),x=Math.min(sidebar.right-8,paper.right-8),y=sidebar.top+10;return {canvasWidth:canvas.width,workspaceWidth:workspace.width,overlap:paper.right-sidebar.left,sidebarOnTop:!!document.elementFromPoint(x,y)?.closest('.editor-sidebar')};});
-  expect(geometry.canvasWidth).toBeCloseTo(geometry.workspaceWidth,0);expect(geometry.overlap).toBeGreaterThan(0);expect(geometry.sidebarOnTop).toBe(true);
-  const edge=await page.locator('.canvas-scroll').evaluate(canvas=>{canvas.scrollLeft=canvas.scrollWidth;const paper=canvas.querySelector('.paper').getBoundingClientRect(),sidebar=document.querySelector('.editor-sidebar').getBoundingClientRect();return {paperRight:paper.right,sidebarLeft:sidebar.left};});expect(edge.paperRight).toBeLessThan(edge.sidebarLeft);
+  const geometry=await page.evaluate(()=>{const canvas=document.querySelector('.canvas-scroll').getBoundingClientRect(),workspace=document.querySelector('.editor-workspace').getBoundingClientRect();return {canvasWidth:canvas.width,workspaceWidth:workspace.width,sidebar:document.querySelector('.editor-sidebar,.section-panel')};});
+  expect(geometry.canvasWidth).toBeCloseTo(geometry.workspaceWidth,0);expect(geometry.sidebar).toBeNull();
   await expect(page.locator('[data-insert-toolbar]')).toBeVisible();await page.locator('[data-insert-toolbar]').click();await expect(page.getByRole('dialog',{name:'Insert',exact:true})).toBeVisible();await page.keyboard.press('Escape');
-  await page.setViewportSize({width:900,height:800});await expect(page.locator('.editor-sidebar')).toHaveCSS('position','static');const boxes=await Promise.all([page.locator('.canvas-scroll').boundingBox(),page.locator('.editor-sidebar').boundingBox()]);expect(boxes[1].y).toBeGreaterThanOrEqual(boxes[0].y+boxes[0].height-1);
+  await page.setViewportSize({width:900,height:800});await zoom(page,100);
+  const centered=await page.evaluate(()=>{const canvas=document.querySelector('.canvas-scroll').getBoundingClientRect(),paper=document.querySelector('.paper').getBoundingClientRect();return Math.abs((paper.left+paper.right)/2-(canvas.left+canvas.right)/2);});
+  expect(centered).toBeLessThan(40);
  });
  test(`zoom controls support buttons, keyboard slider and limits without changing the letter: ${language}`,async({page})=>{
   await open(page,language);const before=await snapshot(page),selection=await page.evaluate(()=>JSON.stringify(clinical.editor.state.selection.toJSON())),width=(await page.locator('.paper').first().boundingBox()).width;

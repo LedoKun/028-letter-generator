@@ -1,11 +1,12 @@
 import {openInsert} from './insert-helpers.mjs';
+import { removeSection } from './section-helpers.mjs';
 import {test,expect} from '@playwright/test';
 async function open(page,language,template='medical'){
  await page.clock.install({time:new Date('2026-10-10T03:00:00Z')});await page.addInitScript(language=>localStorage.setItem('documentLanguage',language),language);
- const routes={medical:'medical-certificate',referral:'referral',medication:'certificate-medication-letter',freeform:'free-form-letter'};await page.goto('/'+routes[template]+'/');await expect(page.locator('.tiptap')).toBeFocused();await page.locator('.section-panel > details').evaluate(details=>details.open=true);
+ const routes={medical:'medical-certificate',referral:'referral',medication:'certificate-medication-letter',freeform:'free-form-letter'};await page.goto('/'+routes[template]+'/');await expect(page.locator('.tiptap')).toBeFocused();
 }
 const field=(page,id)=>page.locator(`.tiptap [data-field-id="${id}"]`).filter({visible:true}).first();
-async function removeExamination(page){await page.locator('[data-section-control="examination"]').getByRole('button',{name:/^Remove:/}).click();}
+async function removeExamination(page){await removeSection(page,'examination');}
 for(const language of ['th','en']){
  test(`help contains shortcuts and live document status without either bar: ${language}`,async({page})=>{
   await open(page,language,'referral');await expect(page.locator('.shortcut-hint,.status-bar')).toHaveCount(0);const before=await page.evaluate(()=>JSON.stringify(clinical.editor.getJSON()));

@@ -568,7 +568,7 @@ export function availableBlocks(session, context = {}) {
   return Object.values(INSERT_BLOCKS).filter(
     (section) =>
       !section.legacy
-      && section.id !== 'otherHistory'
+      && (section.id !== 'otherHistory' || Boolean(session.archives?.['otherHistory']))
       && section.documents.includes(session.template)
       && !session.activeSections?.includes(section.id)
       && (!context.allowed || context.allowed.includes(section.id))

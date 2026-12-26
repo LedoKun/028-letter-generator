@@ -1,11 +1,12 @@
 import {openInsert,insertAction} from './insert-helpers.mjs';
+import { removeSection, restoreSection, restoreFieldOccurrence, removeMedicine, restoreMedicineRows } from './section-helpers.mjs';
 import {test,expect} from '@playwright/test';
 
 async function open(page,type,language){
  await page.clock.install({time:new Date('2026-10-10T03:00:00Z')});
  await page.addInitScript(language=>localStorage.setItem('documentLanguage',language),language);
  await page.goto({medical:'/medical-certificate/',referral:'/referral/',medication:'/certificate-medication-letter/',freeform:'/free-form-letter/'}[type]);
- await expect(page.locator('.tiptap')).toBeFocused();await page.locator('.section-panel > details').evaluate(details=>details.open=true);
+ await expect(page.locator('.tiptap')).toBeFocused();
 }
 async function set(page,values){await page.evaluate(values=>{for(const [id,value]of Object.entries(values))clinical.setValue(id,value);},values);}
 async function pdfText(page){return page.evaluate(()=>{const text=x=>Array.isArray(x)?x.map(text).join(''):!x||typeof x!=='object'?'':(typeof x.text==='string'?x.text:text(x.text))+text(x.stack)+text(x.ul)+text(x.ol);return text(clinical.payload().payload.content);});}
@@ -21,7 +22,7 @@ for(const language of ['th','en']){
   await page.evaluate(()=>clinical.addSections(['examination']));await expect(title).toHaveText(standard);
   await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(title).toHaveText(standard);
   await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(title).toHaveText(standard);
-  await page.locator('[data-section-control="examination"]').getByRole('button',{name:/^Remove:/}).click();await expect(title).toHaveText(standard);
+  await removeSection(page,'examination');await expect(title).toHaveText(standard);
   await page.getByLabel('Document template',{exact:true}).selectOption('referral');await page.getByLabel('Document template',{exact:true}).selectOption('medical');
   await expect(title).toHaveText(standard);expect(await pdfText(page)).not.toContain('Clinician-entered treatment notes.');expect(await page.evaluate(()=>clinical.editor.state.doc.firstChild.attrs.values['treatment.tbNotes'].value)).toBe('Clinician-entered treatment notes.');
  });
@@ -65,7 +66,7 @@ for(const language of ['th','en']){
   await expect(page.locator('[data-clinical-group="clinical"] [data-section-id="hcvHistory"]')).toHaveCount(1);
   await expect(page.locator('[data-clinical-group="closing"] [data-section-id="admission"]')).toHaveCount(1);
   if(language==='th'){await expect(page.locator('[data-clinical-group="enclosures"] ol')).toHaveCount(2);await expect(page.locator('[data-section-id="attachments"] ol')).toHaveAttribute('start','2');}
-  await page.locator('[data-section-control="hcvHistory"]').getByRole('button',{name:/^Remove:/}).click();await page.getByRole('button',{name:/^Restore: Treated HCV/}).click();
+  await removeSection(page,'hcvHistory');await restoreSection(page,'hcvHistory');
   await expect(page.locator('[data-section-id="hcvHistory"]')).toContainText('SOF/VEL');
   await page.getByLabel('Document template',{exact:true}).selectOption('medical');await page.getByLabel('Document template',{exact:true}).selectOption('referral');
   await expect(page.locator('[data-clinical-group="clinical"] [data-section-id="hcvHistory"]')).toContainText('SOF/VEL');
@@ -110,11 +111,12 @@ for(const language of ['th','en']){
   for(const n of [1,2,3])await expect(field(n===1?'syphilis.start':`syphilis.dose${n}`)).toBeVisible();
   expect(await pdfText(page)).not.toMatch(/\bBPG\b|was administered/);
   await set(page,{'pickup.date':'09/10/2026','pickup.days':'30','syphilis.dose2':'18/10/2026'});
-  for(const id of ['hiv','syphilis']){await page.locator(`[data-section-control="${id}"]`).getByRole('button',{name:/^Remove:/}).click();await page.getByRole('button',{name:id==='hiv'?'Restore: Retroviral Infection':'Restore: Active Syphilis',exact:true}).click();}
+  for(const id of ['hiv','syphilis']){await removeSection(page,id);await restoreSection(page,id);}
+  await page.keyboard.press('Escape');
   await expect(field('pickup.days')).toHaveText('30');await expect(field('syphilis.dose2')).toHaveText(language==='th'?'18 ต.ค. 2569':'18 Oct 2026');
   await page.getByRole('button',{name:'Remove Last medication pick-up date occurrence',exact:true}).click();
   const withoutDate=await pdfText(page);expect(withoutDate).toContain(language==='th'?'ผู้ป่วยได้รับยาเพียงพอสำหรับ 30 วัน':'A 30-day medication supply was provided.');expect(withoutDate).not.toContain(language==='th'?'ผู้ป่วยรับยาครั้งล่าสุดเมื่อวันที่':'last collected medication on');
-  await page.getByRole('button',{name:'Restore occurrence: Last medication pick-up date',exact:true}).click();
+  await restoreFieldOccurrence(page,'pickup.days','Restore occurrence: Last medication pick-up date');
   await expect(field('pickup.date')).toHaveText(language==='th'?'09 ต.ค. 2569':'09 Oct 2026');expect(await pdfText(page)).toContain(language==='th'?'โดยมียาเพียงพอสำหรับ 30 วัน':'with a 30-day supply');
  });
  test(`Other purpose is an inline editable field with required validation: ${language}`,async({page})=>{
@@ -130,7 +132,7 @@ for(const language of ['th','en']){
   await page.getByRole('button',{name:'Remove Other medical history occurrence',exact:true}).click();
   expect(await pdfText(page)).not.toMatch(/Other Medical History|Clinical Summary and Treatment History|สรุปประวัติการเจ็บป่วยและการรักษา|Retained fictional history/);
   expect(await page.evaluate(()=>clinical.editor.state.doc.firstChild.attrs.values['history.other'].value)).toBe('Retained fictional history');
-  await page.getByRole('button',{name:'Restore occurrence: Other medical history',exact:true}).click();expect(await pdfText(page)).toContain('Other Medical History');expect(await pdfText(page)).toContain('Retained fictional history');
+  await restoreFieldOccurrence(page,'patient.name','Restore occurrence: Other medical history');expect(await pdfText(page)).toContain('Other Medical History');expect(await pdfText(page)).toContain('Retained fictional history');
  });
 }
 test('adding HIV reuses existing ART and supply blocks at the correct bullet depth',async({page})=>{
@@ -140,6 +142,6 @@ test('adding HIV reuses existing ART and supply blocks at the correct bullet dep
  await page.evaluate(()=>clinical.addSections(['hiv']));await expect(page.locator('[data-section-id="hiv"] [data-section-id="art"]')).toHaveCount(1);await expect(page.locator('[data-section-id="hiv"] [data-section-id="pickup"]')).toHaveCount(1);
  await expect(page.locator('.tiptap [data-section-id="pickup"]')).toHaveCount(1);expect(await pdfText(page)).toContain('TDF/3TC/DTG 1 tablet once daily');expect(await pdfText(page)).toContain('with a 30-day supply');
  const nesting=await page.locator(`[data-field-id="art.${row}.name"]`).evaluate(node=>{let depth=0;for(let parent=node.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='LI')depth++;return depth;});expect(nesting).toBe(2);
- await page.locator('[data-section-control="art"]').getByRole('button',{name:'Remove medicine',exact:true}).click();await page.locator('[data-section-control="art"]').getByRole('button',{name:'Restore',exact:true}).click();expect(await pdfText(page)).toContain('TDF/3TC/DTG 1 tablet once daily');
+ await removeMedicine(page,'art');await restoreMedicineRows(page,'art');expect(await pdfText(page)).toContain('TDF/3TC/DTG 1 tablet once daily');
  await set(page,{[`art.${row}.time`]:'20:00'});expect(await page.locator('.tiptap [data-kind="art"]').innerText()).toContain('once daily');expect(await pdfText(page)).toContain('TDF/3TC/DTG 1 tablet once daily at 20:00');
 });

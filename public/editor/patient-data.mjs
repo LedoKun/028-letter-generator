@@ -1,11 +1,38 @@
-import { displayDate, parseClinicalDate } from './dates.mjs';
-import { isMaskedValue, LAB_FIELD_LABELS, selectCd4Summary, selectLatestByCategory } from './clinical-rules.mjs';
+import { isIsoClinicalDate, isMaskedValue } from './clinical-rules.mjs';
 
 const sectionStatus = new Set(['complete', 'partial', 'unavailable', 'unrequested']);
 const text = (value, limit) => typeof value === 'string' && value.length <= limit;
 const optionalText = (value, limit) => value == null || text(value, limit);
-const isoDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)
-  && parseClinicalDate(value)?.iso === value;
+const isoDate = isIsoClinicalDate;
+
+const LAB_FIELDS = {
+  latest_viral_load: { value: 'hiv.latestVL', unit: 'hiv.latestVLUnit', date: 'hiv.latestVLDate' },
+  rpr: { value: 'rpr.result', date: 'rpr.date' },
+  tpha: { value: 'lab.tpha', date: 'lab.tphaDate' },
+  creatinine: { value: 'lab.creatinine', unit: 'lab.creatinineUnit', date: 'lab.creatinineDate' },
+  egfr: { value: 'lab.egfr', unit: 'lab.egfrUnit', date: 'lab.egfrDate' },
+  phosphate: { value: 'lab.phosphate', unit: 'lab.phosphateUnit', date: 'lab.phosphateDate' },
+  alt: { value: 'lab.alt', unit: 'lab.altUnit', date: 'lab.altDate' },
+  hbsag: { value: 'lab.hbsag', date: 'lab.hbsagDate' },
+  anti_hbs: { value: 'lab.antiHbs', date: 'lab.antiHbsDate' },
+  anti_hcv: { value: 'lab.antiHcv', date: 'lab.antiHcvDate' },
+  hcv_ag: { value: 'lab.hcvAg', date: 'lab.hcvAgDate' },
+};
+
+function selectedEntry(entry) {
+  if (entry == null) return undefined;
+  if (typeof entry !== 'object' || Array.isArray(entry)) throw new Error('Invalid laboratory selection');
+  const { value, unit, date, percentage, percentage_date } = entry;
+  if (!optionalText(value, 4096) || !optionalText(unit, 100) || !optionalText(percentage, 100)
+    || (date != null && !isoDate(date)) || (percentage_date != null && !isoDate(percentage_date))) {
+    throw new Error('Invalid laboratory selection');
+  }
+  const out = {};
+  for (const [key, raw] of [['value', value], ['unit', unit], ['date', date], ['percentage', percentage], ['percentageDate', percentage_date]]) {
+    if (typeof raw === 'string' && raw.trim()) out[key] = raw;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 
 export function validateSnapshot(raw, requestedHn) {
   const patient = raw?.patient;
@@ -21,17 +48,40 @@ export function validateSnapshot(raw, requestedHn) {
     || !text(raw.retrieved_at, 40) || !Number.isFinite(Date.parse(raw.retrieved_at))
     || typeof raw.cached !== 'boolean'
     || !sectionStatus.has(laboratory?.status) || !Array.isArray(laboratory.results)
+    || !laboratory.selected || typeof laboratory.selected !== 'object' || Array.isArray(laboratory.selected)
+    || !Array.isArray(laboratory.groups) || !Array.isArray(laboratory.review_required)
     || !sectionStatus.has(medications?.status) || !Array.isArray(medications.history)) {
     throw new Error('Invalid patient data');
   }
 
-  const results = laboratory.results.map(({ id, test, result, unit, date, titer_reference, reference, flag, titer_note }) => {
+  const results = laboratory.results.map(({ id, test, result, unit, date, titer_reference, reference, flag, titer_note, report_group }) => {
     if (!text(test, 300) || !text(result, 4096) || !optionalText(unit, 100) || !isoDate(date)
       || !optionalText(id, 200) || !optionalText(titer_reference, 100)
-      || !optionalText(reference, 300) || !optionalText(flag, 100) || !optionalText(titer_note, 1024)) {
+      || !optionalText(reference, 300) || !optionalText(flag, 100) || !optionalText(titer_note, 1024)
+      || !optionalText(report_group, 200)) {
       throw new Error('Invalid laboratory observation');
     }
-    return { id: id || null, test, result, unit, date, titer: titer_reference, reference, flag, titerNote: titer_note };
+    return { id: id || null, test, result, unit, date, titer: titer_reference, reference, flag, titerNote: titer_note, group: report_group || '' };
+  });
+  const selected = {};
+  for (const key of ['first_cd4', 'latest_cd4', ...Object.keys(LAB_FIELDS)]) {
+    const entry = selectedEntry(laboratory.selected[key]);
+    if (entry) selected[key] = entry;
+  }
+  const groups = laboratory.groups.map(group => {
+    if (!group || typeof group !== 'object' || !optionalText(group.name, 200)
+      || !Number.isInteger(group.order) || group.order < 0
+      || !Array.isArray(group.ids) || !group.ids.every(id => typeof id === 'string' && id.length <= 200)) {
+      throw new Error('Invalid laboratory group');
+    }
+    return { name: group.name || '', order: group.order, ids: [...group.ids] };
+  });
+  const reviewRequired = laboratory.review_required.map(entry => {
+    if (!entry || typeof entry !== 'object' || !text(entry.field, 100) || !text(entry.label, 200)
+      || !text(entry.message, 500) || (entry.ids != null && (!Array.isArray(entry.ids) || !entry.ids.every(id => typeof id === 'string' && id.length <= 200)))) {
+      throw new Error('Invalid laboratory review record');
+    }
+    return { field: entry.field, label: entry.label, message: entry.message, ids: [...(entry.ids || [])] };
   });
   const history = medications.history.map(({ date, items }) => {
     if (!isoDate(date) || !Array.isArray(items)) throw new Error('Invalid medication record');
@@ -45,54 +95,32 @@ export function validateSnapshot(raw, requestedHn) {
   const { hn, full_name, identification_number, date_of_birth, sex, salutation, salutation_conflict } = patient;
   return {
     patient: { hn, full_name, identification_number, date_of_birth, sex, salutation, salutation_conflict: salutation_conflict === true },
-    laboratory: { status: laboratory.status, scope: laboratory.scope === 'clinic_records' ? 'clinic_records' : null, results },
+    laboratory: {
+      status: laboratory.status,
+      scope: laboratory.scope === 'clinic_records' ? 'clinic_records' : null,
+      results,
+      selected,
+      groups,
+      review_required: reviewRequired,
+    },
     medications: { status: medications.status, history },
     status: raw.status, cached: raw.cached, retrievedAt: raw.retrieved_at,
   };
 }
 
-export function labSuggestions(laboratory,language='en') {
-  const results = [...new Map(laboratory.results.map(row=>[JSON.stringify([row.test,row.result,row.unit,row.date]),row])).values()];
-  const suggestions = [];
-  for(const [category,rows] of Object.entries(selectLatestByCategory(results))){
-    const field=LAB_FIELD_LABELS[category];
-    if(!field||rows.length!==1)continue;
-    const [row]=rows;
-    if(category==='rpr'&&/\b1\s*:/.test(row.result))continue;
-    const {result,date,unit}=row,values={[field.field]:result,[field.dateField]:date};
-    if(field.unitField)values[field.unitField]=unit||'';
-    suggestions.push({label:field.en,values,description:[result,unit,displayDate(date,language)].filter(Boolean).join(' · ')});
+function applyCd4(values, entry, prefix) {
+  if (!entry) return;
+  const base = `hiv.${prefix}CD4`;
+  if (typeof entry.value === 'string' && entry.value.trim()) {
+    values[base] = entry.value;
+    if (entry.date) values[`${base}Date`] = entry.date;
+    if (entry.unit) values[`${base}Unit`] = entry.unit;
   }
-  const {first,latest}=selectCd4Summary(results);
-  for(const [prefix,entry] of [['initial',laboratory.scope==='clinic_records'?first:null],['latest',latest]]){
-    if(!entry||entry.ambiguous)continue;
-    const id=`hiv.${prefix}CD4`,values={};
-    if(entry.count)Object.assign(values,{[id]:entry.count,[id+'Date']:entry.countDate,[id+'Unit']:entry.countCandidates[0]?.unit||''});
-    if(entry.percent)Object.assign(values,{[id+'Percent']:entry.percent,[id+'PercentDate']:entry.percentDate});
-    suggestions.push({label:prefix==='initial'?'First documented CD4 at our clinic':'Latest CD4',values,
-      description:[entry.count,displayDate(entry.countDate,language),entry.percent&&`${entry.percent}%`,displayDate(entry.percentDate,language)].filter(Boolean).join(' · ')});
+  if (typeof entry.percentage === 'string' && entry.percentage.trim()) {
+    values[`${base}Percent`] = entry.percentage;
+    const percentDate = entry.percentageDate || entry.date;
+    if (percentDate) values[`${base}PercentDate`] = percentDate;
   }
-  return suggestions;
-}
-
-export function ambiguousLabNotices(laboratory) {
-  const notices = [];
-  if (!Array.isArray(laboratory?.results)) return notices;
-  const results = [...new Map(laboratory.results.map(row => [JSON.stringify([row.test, row.result, row.unit, row.date]), row])).values()];
-  const { first, latest } = selectCd4Summary(results);
-  if (laboratory.scope === 'clinic_records' && first?.ambiguous) {
-    notices.push('Multiple earliest CD4 results share the same date. Review the observations below before entering.');
-  }
-  if (latest?.ambiguous) {
-    notices.push('Multiple latest CD4 results share the same date. Review the observations below before entering.');
-  }
-  for (const [category, rows] of Object.entries(selectLatestByCategory(results))) {
-    const field = LAB_FIELD_LABELS[category];
-    if (field && rows.length > 1) {
-      notices.push(`Multiple ${field.en} results share the latest date. Review the observations below before entering.`);
-    }
-  }
-  return notices;
 }
 
 export function demographics(patient) {
@@ -107,14 +135,20 @@ export function demographics(patient) {
   }).filter(([, value]) => typeof value === 'string' && value.trim()));
 }
 
-// PatientData is authoritative for laboratory selection; suggestions use its current results only.
-export function patientImportValues(snapshot, language = 'en') {
+// PatientData is authoritative for laboratory selection; this only maps selected values into document fields.
+export function patientImportValues(snapshot, _language = 'en') {
   const values = {};
-  if (snapshot?.laboratory) {
-    for (const suggestion of labSuggestions(snapshot.laboratory, language)) {
-      for (const [id, value] of Object.entries(suggestion.values)) {
-        if (typeof value === 'string' && value.trim()) values[id] = value;
-      }
+  const selected = snapshot?.laboratory?.selected;
+  if (selected) {
+    applyCd4(values, selected.first_cd4, 'initial');
+    applyCd4(values, selected.latest_cd4, 'latest');
+    for (const [key, fields] of Object.entries(LAB_FIELDS)) {
+      const entry = selected[key];
+      if (!entry || typeof entry.value !== 'string' || !entry.value.trim()) continue;
+      if (key === 'rpr' && /\b1\s*:/.test(entry.value)) continue;
+      values[fields.value] = entry.value;
+      if (fields.date && entry.date) values[fields.date] = entry.date;
+      if (fields.unit) values[fields.unit] = entry.unit || '';
     }
   }
   return { ...values, ...demographics(snapshot?.patient || {}) };
@@ -135,8 +169,17 @@ export async function fetchSnapshot(hn, forceRefresh, signal) {
     };
     return { error: messages[response.status] || 'Patient data could not be retrieved.' };
   }
+  let raw;
+  try { raw = await response.json(); } catch {
+    return { error: 'The provider returned invalid or mismatched patient data.' };
+  }
+  const laboratory = raw?.laboratory;
+  if (laboratory && Array.isArray(laboratory.results)
+    && (!laboratory.selected || !Array.isArray(laboratory.groups) || !Array.isArray(laboratory.review_required))) {
+    return { error: 'The patient-data provider does not supply authoritative laboratory results. Update PatientData before importing.' };
+  }
   try {
-    return { snapshot: validateSnapshot(await response.json(), hn) };
+    return { snapshot: validateSnapshot(raw, hn) };
   } catch {
     return { error: 'The provider returned invalid or mismatched patient data.' };
   }

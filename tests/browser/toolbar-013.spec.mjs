@@ -19,7 +19,7 @@ test('patient retrieval shares the first toolbar row while editing controls stay
   await expect(page.locator('.main-tools .patient-lookup')).toBeVisible();
   expect(await rowSpread(page, '.main-left > *')).toBeLessThan(12);
   expect(await rowSpread(page, '.format-tools > *, .main-actions > *')).toBeLessThan(12);
-  for (const name of ['Fetch', 'Refresh', 'Laboratory', 'Medication History', 'Clear Form', 'PDF Preview', 'Print', 'Download PDF']) {
+  for (const name of ['Templates', 'Fetch', 'Refresh', 'Labs', 'Medications', 'Clear Form', 'PDF Preview', 'Print', 'Download PDF']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

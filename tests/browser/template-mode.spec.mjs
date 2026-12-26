@@ -10,7 +10,7 @@ test('templates stay patient-free, persist in IndexedDB and transfer as JSON', a
     const body = editor.view.dom.querySelector('.letter-body p');
     editor.commands.insertContentAt(editor.view.posAtDOM(body, 0), 'SYNTHETIC SESSION PROSE');
   });
-  const templates = page.locator('.template-controls > summary');
+  const templates = page.getByRole('button', { name: 'Templates', exact: true });
   await templates.click();
   await page.getByRole('button', { name: 'Edit Template', exact: true }).click();
   await expect(page.getByText('Template Mode', { exact: true })).toBeVisible();
@@ -44,7 +44,7 @@ test('templates stay patient-free, persist in IndexedDB and transfer as JSON', a
   try {
     const importPage = await second.newPage();
     await importPage.goto(page.url());
-    await importPage.locator('.template-controls > summary').click();
+    await importPage.getByRole('button', { name: 'Templates', exact: true }).click();
     const picker = importPage.waitForEvent('filechooser');
     await importPage.getByRole('button', { name: 'Import Template' }).click();
     await (await picker).setFiles({ name: 'template.json', mimeType: 'application/json', buffer: exported });

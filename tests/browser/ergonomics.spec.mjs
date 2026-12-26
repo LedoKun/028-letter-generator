@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 
 async function open(page,language='en'){
  await page.clock.install({time:new Date('2026-10-10T03:00:00Z')});await page.addInitScript(language=>localStorage.setItem('documentLanguage',language),language);
- await page.goto('/referral/');await expect(page.locator('.tiptap')).toBeFocused();await page.locator('.section-panel > details').evaluate(details=>details.open=true);
+ await page.goto('/referral/');await expect(page.locator('.tiptap')).toBeFocused();
 }
 const field=(page,id)=>page.locator(`.tiptap [data-field-id="${id}"]`).filter({visible:true}).first();
 const menu=page=>page.locator('.editor-dropdown[data-occurrence]');

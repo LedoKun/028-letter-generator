@@ -1,11 +1,12 @@
 import {openInsert,insertAction,insertBlocks} from './insert-helpers.mjs';
+import { restoreFieldOccurrence } from './section-helpers.mjs';
 import {test,expect} from '@playwright/test';
 
 async function open(page,type='referral',language='th'){
  await page.clock.install({time:new Date('2026-10-10T03:00:00Z')});
  await page.addInitScript(language=>localStorage.setItem('documentLanguage',language),language);
  await page.goto({referral:'/referral/',medical:'/medical-certificate/',medication:'/certificate-medication-letter/',freeform:'/free-form-letter/'}[type]);
- await expect(page.locator('.tiptap')).toBeFocused();await page.locator('.section-panel > details').evaluate(details=>details.open=true);
+ await expect(page.locator('.tiptap')).toBeFocused();
 }
 const field=(page,id)=>page.locator(`.tiptap [data-field-id="${id}"]`).filter({visible:true}).first();
 async function set(page,values){await page.evaluate(values=>{for(const [id,value]of Object.entries(values))clinical.setValue(id,value);},values);}
@@ -75,7 +76,7 @@ for(const language of ['th','en']){
   await field(page,'attachments.lab').click();expect(await page.evaluate(()=>{const e=clinical.editor;return e.state.doc.textBetween(e.state.selection.from,e.state.selection.to);})).toBe(other==='th'?'ผลตรวจทางห้องปฏิบัติการล่าสุด':'Latest laboratory results');
   await page.keyboard.insertText('Clinician-edited laboratory results');await page.keyboard.press('Tab');await expect(page.getByRole('button',{name:'Add enclosures',exact:true})).toBeFocused();await page.keyboard.press('Tab');expect(await page.evaluate(()=>clinical.editor.state.selection.$from.parent.attrs.id)).toBe(other==='th'?'doctor.th':'doctor.en');
   await page.getByLabel('Letter language',{exact:true}).selectOption(language);await expect(field(page,'attachments.lab').locator('.field-content')).toHaveText('Clinician-edited laboratory results');expect(await pdfText(page)).toContain('Clinician-edited laboratory results');
-  await page.getByRole('button',{name:'Remove Laboratory results enclosure occurrence',exact:true}).click();expect(await pdfText(page)).not.toContain('Clinician-edited laboratory results');await page.getByRole('button',{name:'Restore occurrence: Laboratory results enclosure',exact:true}).click();await expect(field(page,'attachments.lab').locator('.field-content')).toHaveText('Clinician-edited laboratory results');
+  await page.getByRole('button',{name:'Remove Laboratory results enclosure occurrence',exact:true}).click();expect(await pdfText(page)).not.toContain('Clinician-edited laboratory results');await restoreFieldOccurrence(page,'patient.name','Restore occurrence: Laboratory results enclosure');await expect(field(page,'attachments.lab').locator('.field-content')).toHaveText('Clinician-edited laboratory results');
  });
  test(`referral buttons are simplified while other medicines remain insertable through the toolbar: ${language}`,async({page})=>{
   await open(page,'referral',language);await expect(page.getByRole('button',{name:'Add a patient or administrative block',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Add other medications',exact:true})).toHaveCount(0);

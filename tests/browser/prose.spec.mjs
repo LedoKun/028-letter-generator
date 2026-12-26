@@ -1,4 +1,5 @@
 import {insertAction,editParagraph} from './insert-helpers.mjs';
+import { removeSection, restoreSection } from './section-helpers.mjs';
 import {test,expect} from '@playwright/test';
 import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
@@ -6,7 +7,7 @@ import {readFile} from 'node:fs/promises';
 const routes={referral:'referral',medical:'medical-certificate',medication:'certificate-medication-letter',freeform:'free-form-letter'};
 async function open(page,template='referral',language='en'){
  await page.clock.install({time:new Date('2026-10-10T03:00:00Z')});await page.addInitScript(language=>localStorage.setItem('documentLanguage',language),language);
- await page.goto('/'+routes[template]+'/');await expect(page.locator('.tiptap')).toBeFocused();await page.locator('.section-panel > details').evaluate(details=>details.open=true);
+ await page.goto('/'+routes[template]+'/');await expect(page.locator('.tiptap')).toBeFocused();
 }
 const flatten=x=>Array.isArray(x)?x.map(flatten).join(''):!x||typeof x!=='object'?'':(typeof x.text==='string'?x.text:flatten(x.text))+flatten(x.stack)+flatten(x.ul)+flatten(x.ol);
 const content=page=>page.evaluate(()=>clinical.payload().payload.content);
@@ -85,7 +86,7 @@ for(const language of ['th','en'])test(`pasted prose retains blank lines, format
  expect(await text(page)).toContain('PASTED FIRST');expect(await text(page)).toContain('PASTED SECOND');expect(JSON.stringify(await content(page))).toContain(' ');
  await page.keyboard.press('ControlOrMeta+b');await page.keyboard.insertText(' BOLD PROSE');await page.keyboard.press('ControlOrMeta+b');
  const pdf=await content(page);expect(JSON.stringify(pdf)).toMatch(/"text":" BOLD PROSE"[^}]*"bold":true/);
- await page.locator('[data-section-control="hiv"]').getByRole('button',{name:/^Remove:/}).click();expect(await text(page)).not.toContain('PASTED FIRST');await page.getByRole('button',{name:'Restore: Retroviral Infection',exact:true}).click();expect(await text(page)).toContain('PASTED FIRST');expect(await text(page)).toContain('BOLD PROSE');
+ await removeSection(page,'hiv');expect(await text(page)).not.toContain('PASTED FIRST');await restoreSection(page,'hiv');expect(await text(page)).toContain('PASTED FIRST');expect(await text(page)).toContain('BOLD PROSE');
 });
 for(const language of ['th','en'])test(`actual preview and downloaded PDFs retain manual text and its blank line: ${language}`,async({page})=>{
  await open(page,'referral',language);await page.evaluate(()=>{for(const [id,value]of Object.entries({'patient.name':'FICTIONAL PATIENT','doctor.en':'TEST DOCTOR','doctor.th':'นพ. ทดสอบ','doctor.license':'12345'}))clinical.setValue(id,value);clinical.addSections(['hiv']);});

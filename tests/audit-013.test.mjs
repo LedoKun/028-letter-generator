@@ -74,6 +74,14 @@ test('salutation options and import mapping preserve identity and automatic labo
         { id: 'lab-vl', test: 'HIV Viral Load', result: '<20', unit: 'copies/mL', date: '2026-11-20' },
         { id: 'lab-rpr', test: 'RPR', result: 'Reactive', date: '2026-11-20', titer_reference: '1:32' },
       ],
+      selected: {
+        first_cd4: { value: '185', unit: 'cells/mm3', date: '2020-06-15' },
+        latest_cd4: { value: '450', unit: 'cells/mm3', date: '2026-11-20' },
+        latest_viral_load: { value: '<20', unit: 'copies/mL', date: '2026-11-20' },
+        rpr: { value: 'Reactive', date: '2026-11-20' },
+      },
+      groups: [{ name: '', order: 0, ids: ['lab-early', 'lab-latest', 'lab-vl', 'lab-rpr'] }],
+      review_required: [],
     },
     medications: { status: 'complete', history: [] },
   };

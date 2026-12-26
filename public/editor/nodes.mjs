@@ -49,7 +49,7 @@ export const Field=Node.create({
    dom.setAttribute('role','textbox');dom.setAttribute('aria-label',label(def?.labels||[n.attrs.id,n.attrs.id],'en'));
    dom.setAttribute('aria-invalid',String(!!n.attrs.error));dom.setAttribute('aria-required',String(n.attrs.required));dom.setAttribute('aria-readonly',String(!!def?.readonly));dom.title=[n.attrs.error,def?.inputHint||dom.getAttribute('aria-label')].filter(Boolean).join('\n');
    if(def?.inputHint){dom.setAttribute('aria-description',def.inputHint);dom.dataset.maxLength=def.maxLength;contentDOM.setAttribute('inputmode','numeric');}
-   contentDOM.dataset.label=dom.getAttribute('aria-label');
+   contentDOM.dataset.label=def?.placeholder||dom.getAttribute('aria-label');
    if(control)control.setAttribute('aria-label','Choices for '+dom.getAttribute('aria-label'));
    tools.setAttribute('aria-label','Field actions for '+dom.getAttribute('aria-label'));tools.title='Field actions';
    remove.setAttribute('aria-label','Remove '+dom.getAttribute('aria-label')+' occurrence');remove.title='Remove this occurrence; its value stays in the patient session';

@@ -1,14 +1,23 @@
 import { expect, test } from '@playwright/test';
 
 function snapshot(hn, full_name, extra = {}) {
+  const results = [
+    { id: 'lab-vl', test: 'HIV Viral Load', result: extra.latestVL || '<20', unit: 'copies/mL', date: '2026-11-20' },
+    ...(extra.results || []),
+  ];
   return {
     schema_version: 1, status: 'complete', cached: false, identity_verified: true,
     retrieved_at: '2026-12-25T10:30:00Z',
     patient: { hn, full_name, identification_number: '001-AA', date_of_birth: '1991-07-08', sex: 'female', ...extra.patient },
-    laboratory: { status: 'complete', scope: 'clinic_records', results: [
-      { id: 'lab-vl', test: 'HIV Viral Load', result: extra.latestVL || '<20', unit: 'copies/mL', date: '2026-11-20' },
-      ...(extra.results || []),
-    ] },
+    laboratory: {
+      status: 'complete', scope: 'clinic_records', results,
+      selected: {
+        latest_viral_load: { value: extra.latestVL || '<20', unit: 'copies/mL', date: '2026-11-20' },
+        ...(extra.selected || {}),
+      },
+      groups: extra.groups || [{ name: '', order: 0, ids: results.map(item => item.id) }],
+      review_required: extra.review_required || [],
+    },
     medications: { status: 'complete', history: [
       { date: '2026-11-20', items: [{ name: 'SYNTHETIC MEDICATION', quantity: '30' }] },
       ...(extra.history || []),
@@ -57,7 +66,7 @@ test('verified patient import confirms identity, preserves edits on Refresh and 
   await expect(page.locator('.tiptap [data-field-id="hiv.latestVLDate"] .field-content')).toHaveText('20 Nov 2026');
 
   const beforeReference = await page.evaluate(() => clinical.editor.getJSON());
-  await page.getByRole('button', { name: 'Medication History' }).click();
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
   const medDialog = page.getByRole('dialog', { name: 'Medication History' });
   await expect(medDialog).toContainText('SYNTHETIC MEDICATION');
   expect(await page.evaluate(() => clinical.editor.getJSON())).toEqual(beforeReference);
@@ -96,7 +105,7 @@ test('Laboratory dialog is centered, multi-selects observations and inserts an e
   await importPatient(page, '1234/65-28');
   await page.evaluate(() => { clinical.addSections(['hiv']); clinical.setValue('hiv.latestVL', 'FOCUS'); });
   await page.locator('.tiptap [data-field-id="hiv.latestVL"]').click();
-  await page.getByRole('button', { name: 'Laboratory', exact: true }).click();
+  await page.getByRole('button', { name: 'Labs', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Laboratory Observations' });
   await expect(dialog).toBeVisible();
   const viewport = page.viewportSize();
@@ -156,7 +165,7 @@ test('Medication History dialog multi-selects across dispensing dates and insert
   await importPatient(page, '1234/65-28');
   await page.evaluate(() => clinical.addSections(['hiv', 'art']));
   const before = await page.evaluate(() => clinical.editor.state.doc.firstChild.attrs.values);
-  await page.getByRole('button', { name: 'Medication History', exact: true }).click();
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Medication History' });
   await expect(dialog).toBeVisible();
   await dialog.getByRole('checkbox', { name: /SYNTHETIC MEDICATION/ }).check();
@@ -227,6 +236,12 @@ test('automatic laboratory population is applied across clinical fields and pres
       { id: 'lab-latest-cd4', test: 'CD4', result: '450', unit: 'cells/mm3', date: '2026-11-20' },
       { id: 'lab-rpr', test: 'RPR', result: 'Reactive', date: '2026-11-20', titer_reference: '1:32' },
     ],
+    selected: {
+      first_cd4: { value: '185', unit: 'cells/mm3', date: '2020-06-15' },
+      latest_cd4: { value: '450', unit: 'cells/mm3', date: '2026-11-20' },
+      rpr: { value: 'Reactive', date: '2026-11-20' },
+      latest_viral_load: { value: latest, unit: 'copies/mL', date: '2026-11-20' },
+    },
   }) }));
   await open(page);
   await importPatient(page, '1234/65-28');

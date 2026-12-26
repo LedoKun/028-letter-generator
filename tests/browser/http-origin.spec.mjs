@@ -2,7 +2,7 @@ import {insertAction} from './insert-helpers.mjs';
 import {test,expect} from '@playwright/test';
 const routes={referral:'/referral/',medical:'/medical-certificate/',medication:'/certificate-medication-letter/',freeform:'/free-form-letter/'};
 async function open(page,language,template='referral'){
- await page.addInitScript(language=>{localStorage.setItem('documentLanguage',language);Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true});},language);await page.goto(routes[template]);await expect(page.locator('.tiptap')).toBeFocused();await page.locator('.section-panel > details').evaluate(details=>details.open=true);
+ await page.addInitScript(language=>{localStorage.setItem('documentLanguage',language);Object.defineProperty(crypto,'randomUUID',{value:undefined,configurable:true});},language);await page.goto(routes[template]);await expect(page.locator('.tiptap')).toBeFocused();
 }
 for(const language of ['th','en']){
  for(const template of Object.keys(routes))test(`HTTP-compatible IDs initialise the complete editor: ${template}/${language}`,async({page})=>{
