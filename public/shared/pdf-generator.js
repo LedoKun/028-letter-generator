@@ -314,8 +314,17 @@
                 english: { font: EN_FONT },
                 small: { fontSize: 7.5 }
             },
-            content
+            content,
+            pageBreakBefore: clinicalPageBreakBefore
         };
+    }
+
+    function clinicalPageBreakBefore(currentNode, helpers) {
+        const id = currentNode && currentNode.id;
+        if (typeof id !== 'string' || !id.startsWith('ch-')) return false;
+        const detailId = 'cd-' + id.slice(3);
+        const nextPage = helpers && typeof helpers.getNodesOnNextPage === 'function' ? helpers.getNodesOnNextPage() : [];
+        return nextPage.some(node => node && node.id === detailId);
     }
 
     function downloadBlob(blob, filename) {

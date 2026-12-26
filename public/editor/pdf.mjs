@@ -1,7 +1,32 @@
 import { sessionOf, displayValue, valueOf, templateProse, hasManualContent, emptyProse, printableField, printableNode } from './model.mjs';
+import { clinicalSectionParts } from './layout-policy.mjs';
 const thaiWords=new Intl.Segmenter('th',{granularity:'word'});
+function clinicalLayout(doc) {
+ const headingKeys=new Map(),detailKeys=new Map();let next=0;
+ const visit=node=>{
+  if(!node||typeof node!=='object')return;
+  if(node.type==='clinicalSection'){
+   const parts=clinicalSectionParts(node);
+   if(parts.heading&&parts.detail&&!parts.explicitBreakBetween){
+    const key=next++;
+    headingKeys.set(parts.heading,key);
+    detailKeys.set(parts.detail,key);
+   }
+  }
+  for(const child of node.content||[])visit(child);
+ };
+ visit(doc);
+ return {headingKeys,detailKeys};
+}
 export function toPdf(doc) {
  const session=sessionOf(doc),H=globalThis.PdfGenerator?.helpers||globalThis.window?.PdfGenerator.helpers;
+ const {headingKeys,detailKeys}=clinicalLayout(doc);
+ const applyId=(node,nodes)=>{
+  if(!nodes?.length)return nodes;
+  if(headingKeys.has(node)&&!nodes[0].id)nodes[0].id=`ch-${headingKeys.get(node)}`;
+  else if(detailKeys.has(node)&&!nodes[0].id)nodes[0].id=`cd-${detailKeys.get(node)}`;
+  return nodes;
+ };
  const runs=(text,options)=>H.text(text,options).text.flatMap(run=>{
   const styled={...run,...options};
   // Empty runs let pdfmake wrap Thai words without inserting printable characters.
@@ -28,7 +53,7 @@ export function toPdf(doc) {
  const blocks=(nodes,inList=false)=>nodes.flatMap(node=>{
   if(!supported(node)||['sessionData','insertionPoint'].includes(node.type))return [];
   const children=node.content||[];
-  if(node.type==='picture'){const width=180*72/25.4*(node.attrs.width/100),height=233*72/25.4-80;return [{stack:[{image:node.attrs.src,fit:[width,height],alignment:'center'},...(node.attrs.caption?[{text:runs(node.attrs.caption,{}),fontSize:10,margin:[0,4,0,0],alignment:'center'}]:[])],unbreakable:true,margin:[0,8,0,8]}];}
+  if(node.type==='picture'){const width=180*72/25.4*(node.attrs.width/100),height=233*72/25.4-80;return applyId(node,[{stack:[{image:node.attrs.src,fit:[width,height],alignment:'center'},...(node.attrs.caption?[{text:runs(node.attrs.caption,{}),fontSize:10,margin:[0,4,0,0],alignment:'center'}]:[])],unbreakable:true,margin:[0,8,0,8]}]);}
   if(node.type==='table'){
    const body=children.map(()=>[]),weights=[];
    for(const [rowIndex,row]of children.entries()){
@@ -51,7 +76,7 @@ export function toPdf(doc) {
    const sizes=Array.from({length:columns},(_,i)=>weights[i]||100),total=sizes.reduce((sum,width)=>sum+width,0);
    const widths=sizes.map(width=>weights.length?`${width/total*100}%`:'*');
    const headerRows=children[0]?.content?.every(cell=>cell.type==='tableHeader')?1:0;
-   return [{table:{headerRows,widths,body:body.map(row=>Array.from({length:columns},(_,i)=>row[i]||{text:''}))},margin:[0,4,0,5]}];
+   return applyId(node,[{table:{headerRows,widths,body:body.map(row=>Array.from({length:columns},(_,i)=>row[i]||{text:''}))},margin:[0,4,0,5]}]);
   }
   if(node.type==='pageBreak')return [{text:'',pageBreak:'before'}];
   if(['paragraph','heading'].includes(node.type)) {
@@ -59,25 +84,30 @@ export function toPdf(doc) {
    const title=node.type==='heading',margin=[(node.attrs?.indent||0)*12,node.attrs?.spacingBefore??(title?4:0),0,node.attrs?.spacingAfter??(inList?2:5)];
    if(!combined.trim()&&!combined.includes('\n')){
     if(node.attrs?.prosePlaceholder&&!node.attrs?.writingSpace&&emptyProse(node))return [];
-    if(!title&&emptyProse(node)&&!node.attrs?.role)return [{text:'\u00A0',fontSize:10,lineHeight:1.05,margin}];
-    return node.attrs?.spacingAfter>5?[{text:'',margin:[0,0,0,node.attrs.spacingAfter]}]:[];
+    if(!title&&emptyProse(node)&&!node.attrs?.role)return applyId(node,[{text:'\u00A0',fontSize:10,lineHeight:1.05,margin}]);
+    return node.attrs?.spacingAfter>5?applyId(node,[{text:'',margin:[0,0,0,node.attrs.spacingAfter]}]):[];
    }
-   return [{text,alignment:node.attrs?.textAlign||'left',bold:title||undefined,fontSize:title&&node.attrs.level===1?16:10,lineHeight:1.05,margin}];
+   return applyId(node,[{text,alignment:node.attrs?.textAlign||'left',bold:title||undefined,fontSize:title&&node.attrs.level===1?16:10,lineHeight:1.05,margin}]);
   }
   if(['bulletList','orderedList'].includes(node.type)) {
-   const items=children.filter(supported).map(child=>({stack:blocks(child.content||[],true)})).filter(item=>meaningful(item.stack));
-   return items.length?[{[node.type==='bulletList'?'ul':'ol']:items,margin:[12,0,0,2],...(node.type==='orderedList'?{start:node.attrs?.start||1}:{})}]:[];
+   const items=children.filter(supported).map(child=>{
+    const stack=blocks(child.content||[],true);
+    if(detailKeys.has(child)&&stack.length&&!stack[0].id)stack[0].id=`cd-${detailKeys.get(child)}`;
+    return {stack};
+   }).filter(item=>meaningful(item.stack));
+   if(!items.length)return [];
+   return applyId(node,[{[node.type==='bulletList'?'ul':'ol']:items,margin:[12,0,0,2],...(node.type==='orderedList'?{start:node.attrs?.start||1}:{})}]);
   }
   if(node.type==='clinicalSection'||node.type==='clinicalGroup') {
    if(node.attrs.id==='art'){const item=children.find(child=>child.type==='bulletList')?.content?.[0];if(item&&!hasManualContent(node)&&!meaningful(blocks(item.content.slice(1),true)))return [];}
    const output=blocks(children,inList),body=blocks(children.filter(c=>c.type!=='heading'),inList);
-   if(node.type==='clinicalGroup'&&node.attrs.id==='signature'&&[4,5].includes(children.length)&&children.every(child=>child.type==='paragraph')&&output.flatMap(n=>n.text||[]).map(run=>run.text).join('').length<400)return [{stack:output,unbreakable:true}];
-   return meaningful(body)||(node.attrs.diagnosis||children.some(child=>child.type==='heading'&&supported(child)&&hasManualContent(child)))&&meaningful(output)?output:[];
+   if(node.type==='clinicalGroup'&&node.attrs.id==='signature'&&[4,5].includes(children.length)&&children.every(child=>child.type==='paragraph')&&output.flatMap(n=>n.text||[]).map(run=>run.text).join('').length<400)return applyId(node,[{stack:output,unbreakable:true}]);
+   return meaningful(body)||(node.attrs.diagnosis||children.some(child=>child.type==='heading'&&supported(child)&&hasManualContent(child)))&&meaningful(output)?applyId(node,output):[];
   }
   if(node.type==='medicationRow'){
    const kind=node.attrs.kind,id=node.attrs.id;
    if(!printableField(`${kind}.${id}.name`,session)&&!hasManualContent(node))return [];
-   const content=blocks(children,true);return content.length?[{ul:content.map(item=>({stack:[item]})),margin:[12,0,0,2]}]:[];
+   const content=blocks(children,true);return content.length?applyId(node,[{ul:content.map(item=>({stack:[item]})),margin:[12,0,0,2]}]):[];
   }
   return blocks(children,inList);
  });

@@ -1,9 +1,61 @@
 import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import { clinicalSectionParts, shouldMoveShortModule, shouldMoveClinicalHeading } from './layout-policy.mjs';
 export const PAGE={width:210*96/25.4,height:297*96/25.4,top:34*96/25.4,bottom:30*96/25.4,side:15*96/25.4,gap:24};
 const key=new PluginKey('clinicalPagination');
 const graphemes=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+const TOLERANCE=0.5;
+const BODY=PAGE.height-PAGE.top-PAGE.bottom;
+function moduleRanges(doc) {
+ const positions=new Map(),modules=[];
+ doc.descendants((node,pos)=>positions.set(node,pos));
+ doc.descendants((node,pos)=>{
+  if(node.type.name!=='clinicalSection')return;
+  const $pos=doc.resolve(pos);
+  for(let d=$pos.depth;d>0;d--)if($pos.node(d).type.name==='clinicalSection')return;
+  const parts=clinicalSectionParts(node);
+  const range=target=>{
+   if(!target)return null;
+   const start=positions.get(target);
+   return start===undefined?null:{start,end:start+target.nodeSize};
+  };
+  modules.push({key:modules.length,start:pos,end:pos+node.nodeSize,heading:range(parts.heading),detail:range(parts.detail),explicitBreakBetween:parts.explicitBreakBetween,containsManualPageBreak:parts.containsManualPageBreak,records:[],headingRecords:[],detailRecords:[]});
+ });
+ return modules;
+}
+function annotate(records,view) {
+ const modules=moduleRanges(view.state.doc);
+ for(const record of records) {
+  const module=modules.find(module=>record.pos>=module.start&&record.pos<module.end);
+  if(!module)continue;
+  record.module=module;
+  if(record.manual){module.containsManualPageBreak=true;continue;}
+  module.records.push(record);
+  if(module.heading&&record.pos>=module.heading.start&&record.pos<module.heading.end)module.headingRecords.push(record);
+  if(module.detail&&record.pos>=module.detail.start&&record.pos<module.detail.end)module.detailRecords.push(record);
+ }
+ for(const module of modules) {
+  const moduleRecords=module.records;if(!moduleRecords.length)continue;
+  module.first=moduleRecords[0];module.first.moduleFirst=true;
+  module.height=Math.max(...moduleRecords.map(record=>record.bottom))-Math.min(...moduleRecords.map(record=>record.top));
+  const heading=module.headingRecords,detail=module.detailRecords;
+  if(heading.length){
+   module.headingFirst=heading[0];heading[0].headingFirst=true;
+   module.headingTop=Math.min(...heading.map(record=>record.top));
+   module.headingBottom=Math.max(...heading.map(record=>record.bottom));
+   module.headingHeight=module.headingBottom-module.headingTop;
+  }
+  if(detail.length){
+   module.detailFirst=detail[0];
+   module.detailTop=Math.min(...detail.map(record=>record.top));
+   module.detailBottom=Math.max(...detail.map(record=>record.bottom));
+   module.detailHeight=module.detailBottom-module.detailTop;
+   module.firstDetailLineHeight=detail[0].bottom-detail[0].top;
+  }
+ }
+ return records;
+}
 function lines(view) {
  const origin=view.dom.getBoundingClientRect().top,scale=Number(view.dom.closest('.document-surface')?.dataset.zoom)||1,records=[];
  view.state.doc.descendants((node,pos)=>{
@@ -52,7 +104,25 @@ function lines(view) {
   if(!Number.isFinite(lastTop)) {const r=(dom.querySelector(':scope > br.ProseMirror-trailingBreak')||dom).getBoundingClientRect();records.push({pos:pos+1,top:(r.top-origin)/scale,bottom:(r.bottom-origin)/scale});}
   return false;
  });
- return records;
+ return annotate(records,view);
+}
+function firstDetailHeight(module) {
+ const gap=Math.max(0,module.detailTop-module.headingBottom);
+ let detail=module.detailHeight+gap;
+ if(module.headingHeight+detail>BODY)detail=module.firstDetailLineHeight+gap;
+ return detail;
+}
+function shortModuleMove(module,top,end) {
+ return !!module.first&&shouldMoveShortModule({moduleHeight:module.height,remainingHeight:end-top,pageBodyHeight:BODY,containsManualPageBreak:module.containsManualPageBreak,tolerance:TOLERANCE});
+}
+function headingMove(module,top,end) {
+ if(!module.headingFirst||!module.detailFirst)return false;
+ return shouldMoveClinicalHeading({headingHeight:module.headingHeight,firstDetailHeight:firstDetailHeight(module),remainingHeight:end-top,pageBodyHeight:BODY,hasFirstDetail:true,explicitBreakBetween:module.explicitBreakBetween,tolerance:TOLERANCE});
+}
+function samePage(records) {
+ if(!records.length||records.some(record=>!record))return false;
+ const page=Math.floor(records[0].top/(PAGE.height+PAGE.gap));
+ return records.every(record=>Math.floor(record.top/(PAGE.height+PAGE.gap))===page);
 }
 function decorations(doc,breaks) {
  return DecorationSet.create(doc,[...breaks].map(([pos,height])=>Decoration.widget(pos,()=>{
@@ -78,6 +148,18 @@ export const Pagination=Extension.create({
       page++;
       const height=Math.max(0,page*(PAGE.height+PAGE.gap)+PAGE.top-top);
       breaks.set(line.pos,(breaks.get(line.pos)||0)+height);offset+=height;
+      continue;
+     }
+     if(line.moduleFirst&&shortModuleMove(line.module,top,end)){
+      page++;
+      const height=Math.max(0,page*(PAGE.height+PAGE.gap)+PAGE.top-top);
+      breaks.set(line.pos,(breaks.get(line.pos)||0)+height);offset+=height;
+      continue;
+     }
+     if(line.headingFirst&&headingMove(line.module,top,end)){
+      page++;
+      const height=Math.max(0,page*(PAGE.height+PAGE.gap)+PAGE.top-top);
+      breaks.set(line.pos,(breaks.get(line.pos)||0)+height);offset+=height;
      }
     }
     apply(breaks);
@@ -90,6 +172,14 @@ export const Pagination=Extension.create({
       if(line.manual){lastBottom=Math.max(lastBottom,line.top);continue;}lastBottom=Math.max(lastBottom,line.bottom);
       const page=Math.floor(line.top/(PAGE.height+PAGE.gap));
       const start=page*(PAGE.height+PAGE.gap)+PAGE.top,end=page*(PAGE.height+PAGE.gap)+PAGE.height-PAGE.bottom;
+      if(line.moduleFirst&&line.module&&samePage(line.module.records)&&shortModuleMove(line.module,line.top,end)) {
+       const height=(page+1)*(PAGE.height+PAGE.gap)+PAGE.top-line.top;
+       if(height>0){breaks.set(line.pos,(breaks.get(line.pos)||0)+height);changed=true;break;}
+      }
+      if(line.headingFirst&&line.module&&samePage([line.module.headingFirst,line.module.detailFirst])&&headingMove(line.module,line.top,end)) {
+       const height=(page+1)*(PAGE.height+PAGE.gap)+PAGE.top-line.top;
+       if(height>0){breaks.set(line.pos,(breaks.get(line.pos)||0)+height);changed=true;break;}
+      }
       if(line.top<start-0.5||line.bottom>end+0.5) {
        const target=line.top<start-0.5?start:(page+1)*(PAGE.height+PAGE.gap)+PAGE.top;
        const height=target-line.top;
