@@ -80,8 +80,8 @@ test('doctor prefix and licence parentheses remain correct after language switch
  await open(page,'referral','en');await set(page,{'doctor.en':'Dr TEST DOCTOR','doctor.th':'นพ. ทดสอบ ระบบ','doctor.license':'12345'});
  expect(await pdfText(page)).not.toContain('Dr Dr');await page.getByLabel('Letter language',{exact:true}).selectOption('th');await page.getByLabel('Letter language',{exact:true}).selectOption('en');
  const available=await page.evaluate(()=>clinical.editor.state.doc.firstChild.attrs.availableFields);expect(available).toContain('doctor.en');expect(available).not.toContain('doctor.th');
- expect(await pdfText(page)).toContain('I, Dr TEST DOCTOR (Medical Licence Number: 12345), am writing');
- await set(page,{'doctor.en':'TEST DOCTOR'});expect(await pdfText(page)).toContain('I, Dr TEST DOCTOR (Medical Licence Number: 12345), am writing');
+ expect(await pdfText(page)).toContain('I, Dr TEST DOCTOR (Medical Licence Number: 12345), would like to refer this patient for');
+ await set(page,{'doctor.en':'TEST DOCTOR'});expect(await pdfText(page)).toContain('I, Dr TEST DOCTOR (Medical Licence Number: 12345), would like to refer this patient for');
 });
 test('legacy BPG label remains editable and completes to its original canonical regimen',async({page})=>{
  await open(page,'referral','en');await page.evaluate(()=>{clinical.addSections(['syphilis']);clinical.setValue('syphilis.start','06/06/2026');});
@@ -122,7 +122,7 @@ for(const language of ['th','en']){
   const custom=page.locator('[data-field-id="referral.customPurpose"]').filter({visible:true});await expect(custom).toBeVisible();
   expect(await page.evaluate(()=>clinical.payload().errors.some(error=>error.id==='referral.customPurpose'))).toBe(true);
   await custom.click();await page.keyboard.insertText(language==='th'?'ประเมินโรคหัวใจ':'cardiology review');await page.keyboard.press('Tab');
-  expect(await pdfText(page)).toContain(language==='th'?'เพื่อ ประเมินโรคหัวใจ โดยมีรายละเอียดดังต่อไปนี้':'for cardiology review. Details');expect(await pdfText(page)).not.toMatch(/Additional details|รายละเอียดเพิ่มเติมในการส่งตัว|\u200B/);
+  expect(await pdfText(page)).toContain(language==='th'?'เพื่อประเมินโรคหัวใจ โดยมีรายละเอียดดังต่อไปนี้':'for cardiology review.');expect(await pdfText(page)).not.toContain('Details are provided below.');expect(await pdfText(page)).not.toMatch(/Additional details|รายละเอียดเพิ่มเติมในการส่งตัว|\u200B/);
  });
  test(`removing Other Medical History leaves no empty diagnosis or summary heading: ${language}`,async({page})=>{
   await open(page,'referral',language);await page.evaluate(()=>{clinical.addSections(['otherHistory']);clinical.setValue('history.other','Retained fictional history');});

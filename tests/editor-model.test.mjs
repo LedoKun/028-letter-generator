@@ -82,10 +82,27 @@ for(const [id,pattern]of [['patient.passport',/Passport/],['patient.identificati
 test('First documented CD4 at our clinic count, percentage and date omit cleanly',()=>{
  let doc=make('referral','en',{},['hiv']);assert.doesNotMatch(output(doc),/CD4|Latest HIV viral load|Medication supply|Other Medications|\(\)/);
  doc=make('referral','en',{'hiv.initialCD4':'325'},['hiv']);assert.match(output(doc),/First documented CD4 at our clinic: 325 cells\/mm³/);assert.doesNotMatch(output(doc),/\(%|measured on/);
- doc=make('referral','th',{'hiv.initialCD4':'325','hiv.initialCD4Percent':'18%','hiv.initialCD4Date':'10/01/2026','hiv.latestVL':'<20','hiv.latestVLDate':'09/10/2026'},['hiv']);assert.match(output(doc),/ผล CD4 ครั้งแรกตามบันทึกของศูนย์ฯ 325 cells\/mm³ \(18%\) ตรวจเมื่อวันที่ 10\/01\/2569/);assert.match(output(doc),/<20 copies\/mL/);
+ doc=make('referral','th',{'hiv.initialCD4':'325','hiv.initialCD4Percent':'18%','hiv.initialCD4Date':'10/01/2026','hiv.latestVL':'<20','hiv.latestVLDate':'09/10/2026'},['hiv']);assert.match(output(doc),/ผลตรวจ CD4 ครั้งแรกที่ศูนย์ฯ 325 cells\/mm³ \(18%\) ตรวจเมื่อวันที่ 10\/01\/2569/);assert.match(output(doc),/ผลตรวจ HIV viral load <20 copies\/mL ตรวจเมื่อวันที่ 09\/10\/2569/);assert.doesNotMatch(output(doc),/ล่าสุดเท่ากับ/);
  doc=make('referral','en',{'hiv.initialCD4Percent':'18'},['hiv']);assert.match(output(doc),/First documented CD4 percentage at our clinic: 18%/);
 });
 for(const [values,expected,absent]of [[{'pickup.date':'09/10/2026','pickup.days':'60'},/last collected medication on 09\/10\/2026, with a 60-day supply/,/N\/A/],[{'pickup.date':'09/10/2026','pickup.days':''},/last collected medication on 09\/10\/2026\./,/-day supply/],[{'pickup.date':'','pickup.days':'60'},/A 60-day medication supply was provided/,/last collected medication/],[{'pickup.date':'','pickup.days':''},/Full name/,/last collected medication|medication supply was provided/]])test(`independent pick-up and supply: ${JSON.stringify(values)}`,()=>{const text=output(make('referral','en',values,['pickup']));assert.match(text,expected);assert.doesNotMatch(text,absent);assert.doesNotMatch(text,/adherence|never collected/);});
+test('approved diagnosis headings use the same English wording in Thai and English referrals',()=>{
+ const headings={hiv:'Retroviral Infection',syphilis:'Active Syphilis',mpox:'Suspected Mpox',hbv:'HBV Co-infection',hcvActive:'HCV Co-infection',syphilisHistory:'Treated Syphilis',hcvHistory:'Treated HCV',tbHistory:'Treated TB',tptCompleted:'Tuberculosis Preventive Treatment (TPT)',tptOngoing:'Tuberculosis Preventive Treatment (TPT)',otherHistory:'Other Medical History',tbActive:'TB — on treatment',crag:'Positive serum cryptococcal antigen (CrAg)',cmvr:'Suspected cytomegalovirus retinitis (CMVR)'};
+ for(const language of ['th','en'])for(const [id,heading]of Object.entries(headings)){
+  const text=output(make('referral',language,id==='otherHistory'?{'history.other':'Fictional history'}:{},[id]));assert.ok(text.includes(heading),`${language}/${id}: ${heading}`);assert.doesNotMatch(text,/HIV Infection/);
+ }
+});
+test('approved Thai CD4, viral-load, financial and mpox wording remain exact',()=>{
+ const doc=make('referral','th',{'hiv.initialCD4':'325','hiv.initialCD4Percent':'18','hiv.initialCD4Date':'10/01/2026','hiv.latestVL':'<20','hiv.latestVLDate':'09/10/2026'},['hiv']);
+ const text=output(doc);assert.ok(text.includes('ผลตรวจ CD4 ครั้งแรกที่ศูนย์ฯ 325 cells/mm³ (18%) ตรวจเมื่อวันที่ 10/01/2569'));assert.ok(text.includes('ผลตรวจ HIV viral load <20 copies/mL ตรวจเมื่อวันที่ 09/10/2569'));assert.doesNotMatch(text,/ล่าสุดเท่ากับ|HIV Infection/);
+ assert.equal(FINANCIAL[0],'ทั้งนี้ ขอความอนุเคราะห์พิจารณาให้ความช่วยเหลือผู้ป่วยด้านค่าใช้จ่ายในการรักษาหรือด้านสังคมสงเคราะห์ตามความเหมาะสม');
+ const mpox=make('referral','th',{'mpox.days':'4','mpox.symptoms':['rashLesions','feverChills','other'],'mpox.risks':['noneKnown']},['mpox']);assert.ok(output(mpox).includes('ผื่น ตุ่ม หรือแผลบริเวณผิวหนังหรือเยื่อบุ ไข้หรือหนาวสั่น และอาการอื่น ๆ'));
+});
+test('generic identification numbers remain unchanged strings in Thai referral output',()=>{
+ for(const value of ['TEST-ID-001','00-AB/123','0012345678901']){
+  const text=output(make('referral','th',{'patient.identificationNumber':value},[]));assert.ok(text.includes(value),value);assert.doesNotMatch(text,/HIV Infection/);
+ }
+});
 test('all eleven original disease/history modules have real content and preserved field bindings',()=>{const disease=Object.values(SECTIONS).filter(s=>s.disease&&s.originalIds.length);assert.equal(disease.length,11);for(const section of disease){const node=buildSection(section.id,'en');const fields=[];walk(node,n=>{if(n.type==='field'){assert.ok(definition(n.attrs.id),n.attrs.id);fields.push(n.attrs.id);}});if(!['hbv','hcvActive','syphilisHistory'].includes(section.id))assert.ok(fields.length,section.id);assert.ok(section.originalIds[0]);}});
 test('ART, OI and independent other medication rows preserve all dosing fields',()=>{
  const doc=make('referral','en',{'art.one.name':'TDF/3TC/DTG','art.one.tablets':'1','art.one.time':'930','oi.tablets':'2','otherMed.one.name':'Fluconazole','otherMed.one.strength':'200 mg','otherMed.one.frequency':'OD','otherMed.one.quantity':'28'},['art','oi','otherMedications']);
@@ -111,7 +128,7 @@ test('mpox requires symptoms and risk history and keeps suspicion distinct from 
 });
 test('TB multi-site and TPT partial-date fields keep historical and ongoing status separate',()=>{
  const doc=make('referral','en',{'tb.sites':['Pulmonary','Lymph nodes','Other'],'tb.siteOther':'Skin','tb.regimen':'2HRZE/4HR','tb.completed':'08/08/2566','tpt.completed.regimen':'3HP','tpt.completed.start':'09/2565','tpt.ongoing.regimen':'Other','tpt.ongoing.other':'Clinician-specified regimen','tpt.ongoing.start':'09/2568'},['tbHistory','tptCompleted','tptOngoing']);
- const text=output(doc);for(const part of ['Pulmonary','Lymph nodes','Skin','2HRZE/4HR','08/08/2023','Completed tuberculosis preventive treatment','Ongoing tuberculosis preventive treatment','09/2022','09/2025','Clinician-specified regimen'])assert.ok(text.includes(part),part);assert.doesNotMatch(text,/01\/09\/2022|01\/09\/2025|no history/);
+ const text=output(doc);for(const part of ['Pulmonary','Lymph nodes','Skin','2HRZE/4HR','08/08/2023','Tuberculosis Preventive Treatment (TPT)','09/2022','09/2025','Clinician-specified regimen'])assert.ok(text.includes(part),part);assert.doesNotMatch(text,/01\/09\/2022|01\/09\/2025|Completed TPT|Ongoing TPT|no history/);
 });
 for(const language of ['th','en'])test(`financial assistance remains optional, editable and before the closing: ${language}`,()=>{
  const doc=make('referral',language,{},['admission','financial']);const text=output(doc);assert.ok(text.includes(FINANCIAL[language==='th'?0:1]));assert.ok(text.indexOf(FINANCIAL[language==='th'?0:1])<text.indexOf(language==='th'?'ขอแสดงความนับถือ':'Yours faithfully')); assert.doesNotMatch(text,/funding has been approved|cannot afford|destitute|qualifies/);
@@ -283,7 +300,7 @@ test('letter title and salutation have intentional formatting in PDF',()=>{
 test('original referral names and bullet structure avoid duplicate diagnoses',()=>{
  for(const language of ['th','en']){
   const doc=make('referral',language,{'hiv.napId':'D4-1234567890','hiv.initialCD4':'<50','hiv.initialCD4Percent':'<1%'},['hiv','hbv','hcvActive']);
-  const text=output(doc);for(const diagnosis of ['Retroviral Infection','HBV Co-Infection','HCV Co-Infection'])assert.equal(text.split(diagnosis).length-1,1,diagnosis);
+  const text=output(doc);for(const diagnosis of ['Retroviral Infection','HBV Co-infection','HCV Co-infection'])assert.equal(text.split(diagnosis).length-1,1,diagnosis);
   assert.match(text,language==='th'?/NAP-ID D4-1234-567890/:/NAP-ID: D4-1234-567890/);assert.match(text,/<50 cells\/mm³ \(<1%\)/);assert.ok(toPdf(doc).some(block=>block.ul));assert.ok(!validateDocument(doc).some(e=>e.id.startsWith('hiv.')));
  }
 });
@@ -350,7 +367,7 @@ test('Thai template prose avoids English sentence and label punctuation',()=>{
   for(const mark of node.marks||[])if(mark.type==='templateText')for(const key of ['th','summaryTh','historyTh','partialTh'])if(mark.attrs[key])assert.doesNotMatch(mark.attrs[key].replace(/น\.|1:/g,''),/[.;:]/,`${key}: ${mark.attrs[key]}`);
  });
  const doc=make('referral','th',{'mpox.days':'3','mpox.symptoms':['feverChills','headache'],'mpox.risks':['noneKnown']},['mpox']);
- assert.match(output(doc),/ไข้หรือหนาวสั่น และ ปวดศีรษะ/);assert.match(output(doc),/ผู้ป่วยไม่ให้ประวัติความเสี่ยง/);assert.doesNotMatch(output(doc),/[;:]/);
+ assert.match(output(doc),/ไข้หรือหนาวสั่น และปวดศีรษะ/);assert.match(output(doc),/ผู้ป่วยไม่ให้ประวัติความเสี่ยง/);assert.doesNotMatch(output(doc),/[;:]/);
 });
 test('reviewed referral layout separates identity, purposes and clinical information',()=>{
  const doc=make('referral','th',{'patient.salutation':'MR.','patient.sex':'MALE','referral.purposes':['continuedCare','diagnosticEvaluation'],'referral.customPurpose':'ประเมินอาการเพิ่มเติม'},['hbv']);
@@ -358,7 +375,7 @@ test('reviewed referral layout separates identity, purposes and clinical informa
  assert.match(text,/ขอส่งตัวผู้ป่วยรายนี้เพื่อรับการรักษาต่อเนื่อง และ การตรวจวินิจฉัยเพิ่มเติม และ ประเมินอาการเพิ่มเติม โดยมีรายละเอียดดังต่อไปนี้/);
  assert.ok(text.indexOf('เรียน ')<text.indexOf('ขอส่งตัวผู้ป่วย'));assert.ok(text.indexOf('ขอส่งตัวผู้ป่วย')<text.indexOf('ชื่อ-นามสกุล'));assert.ok(text.indexOf('ชื่อ-นามสกุล')<text.indexOf('สรุปประวัติการเจ็บป่วยและการรักษา'));
  assert.match(text,/ชื่อ-นามสกุล นาย FICTIONAL PATIENT/);assert.match(text,/เพศ ชาย/);assert.doesNotMatch(text,/รายละเอียดเพิ่มเติมในการส่งตัว|วัตถุประสงค์ในการส่งตัว/);
- assert.equal(text.split('HBV Co-Infection').length-1,1);
+ assert.equal(text.split('HBV Co-infection').length-1,1);
 });
 test('omitted referral purpose fields leave no empty heading or labels',()=>{
  const doc=make('referral','en',{'referral.customPurpose':'Optional purpose'});sessionOf(doc).omitted.push('referral.purposes','referral.customPurpose');
@@ -399,7 +416,7 @@ test('English punctuation survives a Thai-to-English round trip without exportin
 test('referral grouping keeps requests and enclosures in the intended order',()=>{
  const doc=make('referral','en',{'history.other':'Recorded past history'},['hiv','hbv','otherHistory','admission','financial','lab','attachments']);
  const text=output(doc);
- for(const [before,after]of [['Retroviral Infection','HBV Co-Infection'],['HBV Co-Infection','We would be grateful'],['We would be grateful','Please contact Public Health Center'],['Please contact Public Health Center','Enclosures'],['Enclosures','Yours faithfully']])assert.ok(text.indexOf(before)<text.indexOf(after),`${before} before ${after}`);
+ for(const [before,after]of [['Retroviral Infection','HBV Co-infection'],['HBV Co-infection','We would be grateful'],['We would be grateful','Please contact Public Health Center'],['Please contact Public Health Center','Enclosures'],['Enclosures','Yours faithfully']])assert.ok(text.indexOf(before)<text.indexOf(after),`${before} before ${after}`);
  assert.equal(section(doc,'hbv').attrs.diagnosis,true);assert.equal(referralPoint('hbv'),'clinical');assert.equal(referralPoint('attachments'),'enclosures');
  const empty=output(make());assert.doesNotMatch(empty,/Co-Infections and Past Medical History|Additional Notes and Requests/);assert.match(empty,/EnclosuresLatest laboratory results/);
 });
@@ -456,7 +473,7 @@ test('multiple-choice values discard empty selections without losing supported o
  assert.deepEqual(normalise('mpox.symptoms',['','feverChills','headache'],'en'),['feverChills','headache']);
  for(const empty of ['',[],['',' '],' ; '])assert.deepEqual(normalise('mpox.symptoms',empty,'en'),[]);
  const doc=make('referral','th',{'mpox.days':'4','mpox.symptoms':normalise('mpox.symptoms',['','feverChills','headache'],'th'),'mpox.risks':normalise('mpox.risks',['','noneKnown'],'th'),'tb.sites':normalise('tb.sites',['','Pulmonary'],'th')},['mpox','tbHistory']),s=sessionOf(doc);
- assert.deepEqual(validateDocument(doc),[]);assert.equal(displayValue(s,'tb.sites'),'ปอด');assert.equal(displayValue(s,'mpox.symptoms'),'ไข้หรือหนาวสั่น และ ปวดศีรษะ');
+ assert.deepEqual(validateDocument(doc),[]);assert.equal(displayValue(s,'tb.sites'),'ปอด');assert.equal(displayValue(s,'mpox.symptoms'),'ไข้หรือหนาวสั่น และปวดศีรษะ');
  s.values['tb.sites'].value=['','Pulmonary'];assert.equal(displayValue(s,'tb.sites'),'ปอด');
  const invalid=normalise('tb.sites',['','Unrecognised site'],'en');assert.deepEqual(invalid,['Unrecognised site']);assert.equal(fieldError('tb.sites',invalid,s),'Choose a supported option');
 });

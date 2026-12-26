@@ -2,7 +2,7 @@ import { label } from './fields.mjs';
 import { today, parseClinicalDate } from './dates.mjs';
 
 export const FINANCIAL = [
-  'ทั้งนี้ หากเห็นสมควร ขอความอนุเคราะห์ทีมของท่านพิจารณาแนวทางให้ความช่วยเหลือด้านค่าใช้จ่ายในการรักษาหรือด้านสังคมสงเคราะห์ที่เหมาะสมสำหรับผู้ป่วยเพิ่มเติมด้วย',
+  'ทั้งนี้ ขอความอนุเคราะห์พิจารณาให้ความช่วยเหลือผู้ป่วยด้านค่าใช้จ่ายในการรักษาหรือด้านสังคมสงเคราะห์ตามความเหมาะสม',
   'Where appropriate, we also kindly request that your team consider any available financial assistance or social welfare support for this patient.',
 ];
 
@@ -107,13 +107,13 @@ const names = {
   hiv: ['Retroviral Infection', 'Retroviral Infection'],
   syphilis: ['Active Syphilis', 'Active Syphilis'],
   mpox: ['Suspected Mpox', 'Suspected Mpox'],
-  hbv: ['HBV Co-Infection', 'HBV Co-Infection'],
-  hcvActive: ['HCV Co-Infection', 'HCV Co-Infection'],
+  hbv: ['HBV Co-infection', 'HBV Co-infection'],
+  hcvActive: ['HCV Co-infection', 'HCV Co-infection'],
   syphilisHistory: ['Treated Syphilis', 'Treated Syphilis'],
   hcvHistory: ['Treated HCV', 'Treated HCV'],
-  tbHistory: ['Treated TB', 'Treated tuberculosis (TB)'],
-  tptCompleted: ['Completed TPT', 'Completed tuberculosis preventive treatment (TPT)'],
-  tptOngoing: ['Ongoing TPT', 'Ongoing tuberculosis preventive treatment (TPT)'],
+  tbHistory: ['Treated TB', 'Treated TB'],
+  tptCompleted: ['Tuberculosis Preventive Treatment (TPT)', 'Tuberculosis Preventive Treatment (TPT)'],
+  tptOngoing: ['Tuberculosis Preventive Treatment (TPT)', 'Tuberculosis Preventive Treatment (TPT)'],
   otherHistory: ['Other Medical History', 'Other Medical History'],
   art: ['สูตรยา ART ปัจจุบัน', 'Current ART regimen'],
   oi: ['TMX/SMP 80/400 mg', 'TMX/SMP 80/400 mg'],
@@ -130,9 +130,9 @@ const names = {
   comments: ['ความเห็นเพิ่มเติมของแพทย์', 'Other Comments'],
   travelMedications: ['รายการยาสำหรับการเดินทาง', 'Travel Medications'],
   attendance: ['รับรองการมารับการตรวจรักษา', 'Attendance Confirmation'],
-  tbActive: ['วัณโรคระหว่างการรักษา', 'Tuberculosis (TB) — on treatment'],
-  crag: ['ผลตรวจแอนติเจนเชื้อ Cryptococcus ในเลือดเป็นบวก', 'Positive serum cryptococcal antigen (CrAg)'],
-  cmvr: ['สงสัยจอประสาทตาอักเสบจากเชื้อ CMV (CMVR)', 'Suspected cytomegalovirus retinitis (CMVR)'],
+  tbActive: ['TB — on treatment', 'TB — on treatment'],
+  crag: ['Positive serum cryptococcal antigen (CrAg)', 'Positive serum cryptococcal antigen (CrAg)'],
+  cmvr: ['Suspected cytomegalovirus retinitis (CMVR)', 'Suspected cytomegalovirus retinitis (CMVR)'],
   rpr: ['ผลตรวจซิฟิลิส (RPR)', 'Syphilis serology (RPR)'],
   labResults: ['ผลตรวจทางห้องปฏิบัติการอื่น ๆ', 'Additional laboratory results'],
 };
@@ -172,7 +172,7 @@ function cd4Lines(writerObj) {
   return [
     P([
       G('hiv.initialCD4', [
-        B('ผล CD4 ครั้งแรกตามบันทึกของศูนย์ฯ ', 'First documented CD4 at our clinic: '),
+        B('ผลตรวจ CD4 ครั้งแรกที่ศูนย์ฯ ', 'First documented CD4 at our clinic: '),
         F('hiv.initialCD4'),
         G('hiv.initialCD4Unit', [T(' ', ' '), F('hiv.initialCD4Unit')], ['notEmpty','hiv.initialCD4Unit']),
         G([], [T(' cells/mm³', ' cells/mm³')], ['manualWithoutUnit','hiv.initialCD4','hiv.initialCD4Unit']),
@@ -182,7 +182,7 @@ function cd4Lines(writerObj) {
     ]),
     P([
       G('hiv.initialCD4Percent', [
-        B('ร้อยละ CD4 ครั้งแรกตามบันทึกของศูนย์ฯ ', 'CD4 percentage: '),
+        B('ร้อยละ CD4 ครั้งแรกที่ศูนย์ฯ ', 'CD4 percentage: '),
         F('hiv.initialCD4Percent'),
         T('%', '%'),
         G('hiv.initialCD4PercentDate', [measuredPct(), F('hiv.initialCD4PercentDate')]),
@@ -190,7 +190,7 @@ function cd4Lines(writerObj) {
     ], { condition: ['cd4SeparatePercentDate'] }),
     P([
       G('hiv.initialCD4Percent', [
-        B('ร้อยละ CD4 ครั้งแรกตามบันทึกของศูนย์ฯ ', 'First documented CD4 percentage at our clinic: '),
+        B('ร้อยละ CD4 ครั้งแรกที่ศูนย์ฯ ', 'First documented CD4 percentage at our clinic: '),
         F('hiv.initialCD4Percent'),
         T('%', '%'),
         G('hiv.initialCD4PercentDate', [measuredPct(), F('hiv.initialCD4PercentDate')]),
@@ -232,7 +232,7 @@ export function buildSection(id, language) {
       line('hiv.adherence', 'ART adherence ', 'The patient reported ART adherence of ', '', '.'),
       P([
         G('hiv.latestVL', [
-          T('ผลตรวจ HIV viral load ล่าสุดเท่ากับ ', 'The latest HIV viral load was '),
+          T('ผลตรวจ HIV viral load ', 'The latest HIV viral load was '),
           F('hiv.latestVL'),
           G('hiv.latestVLUnit', [T(' ', ' '), F('hiv.latestVLUnit')], ['notEmpty','hiv.latestVLUnit']),
           G([], [T(' copies/mL', ' copies/mL')], ['manualWithoutUnit','hiv.latestVL','hiv.latestVLUnit']),
@@ -543,8 +543,8 @@ export const INSERT_BLOCKS = {
   documentTitle: { id: 'documentTitle', labels: ['ชื่อเอกสาร', 'Document title'], documents: ['freeform'], closing: false },
   addressee: { id: 'addressee', labels: ['ผู้รับหนังสือ', 'Addressee'], documents: ['referral', 'medical', 'medication', 'freeform'], closing: false },
   referralPurpose: { id: 'referralPurpose', labels: ['วัตถุประสงค์การส่งต่อ', 'Referral purpose'], documents: ['referral'], closing: false },
-  cd4: { id: 'cd4', labels: ['ผล CD4 ครั้งแรกตามบันทึกของศูนย์ฯ', 'First documented CD4 at our clinic'], documents: ['referral', 'freeform'], closing: false },
-  viralLoad: { id: 'viralLoad', labels: ['ผล HIV viral load ล่าสุด', 'Latest HIV viral load'], documents: ['referral', 'freeform'], closing: false },
+  cd4: { id: 'cd4', labels: ['ผลตรวจ CD4 ครั้งแรกที่ศูนย์ฯ', 'First documented CD4 at our clinic'], documents: ['referral', 'freeform'], closing: false },
+  viralLoad: { id: 'viralLoad', labels: ['ผลตรวจ HIV viral load', 'Latest HIV viral load'], documents: ['referral', 'freeform'], closing: false },
 };
 
 export function availableBlocks(session, context = {}) {

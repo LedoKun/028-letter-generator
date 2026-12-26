@@ -128,6 +128,9 @@ export function displayValue(session, id) {
     };
     if (!Array.isArray(v)) return render(v);
     const choices = v.filter((k) => String(k).trim() && (cid !== 'referral.purposes' || k !== 'custom')).map(render);
+    if (cid === 'mpox.symptoms' && session.language === 'th') {
+      return choices.length < 2 ? choices.join('') : choices.slice(0, -1).join(' ') + ' และ' + choices.at(-1);
+    }
     return choices.length < 2
       ? choices.join('')
       : choices.slice(0, -1).join(', ') + (session.language === 'th' ? ' และ ' : choices.length === 2 ? ' and ' : ', and ') + choices.at(-1);
