@@ -208,6 +208,7 @@ test('patient confirmation uses Enter to import, Escape and Cancel to cancel, an
   expect(await page.evaluate(() => clinical.editor.state.doc.firstChild.attrs.values['patient.name'])).toBeUndefined();
 
   await input.press('Enter');
+  await expect(confirm).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(confirm).toHaveCount(0);
   const name = page.locator('.tiptap [data-field-id="patient.name"] .field-content');
