@@ -33,11 +33,13 @@ export const Field=Node.create({
  renderHTML({node}){return ['span',{'data-field-id':node.attrs.id,class:'clinical-field'},0];},
  addNodeView(){return ({node,editor,getPos})=>{
   const dom=document.createElement('span'),contentDOM=document.createElement('span');dom.addEventListener('mousedown',event=>{if(event.button===0&&!event.target.closest('.inline-choice,.field-remove,.editor-dropdown')){event.preventDefault();const pos=getPos();if(typeof pos==='number')focusField(editor,{node:editor.state.doc.nodeAt(pos),pos});}});dom.className='clinical-field';contentDOM.className='field-content';dom.append(contentDOM);
-  const control=definition(node.attrs.id)?.options?document.createElement('button'):null,remove=document.createElement('button');
+  const control=definition(node.attrs.id)?.options?document.createElement('button'):null,tools=document.createElement('button'),remove=document.createElement('button');
   if(control){
    control.className='inline-choice';control.type='button';control.textContent='▾';control.tabIndex=-1;control.contentEditable='false';dom.append(control);
    control.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('fieldchoices',{detail:{occurrence:editor.state.doc.nodeAt(getPos()).attrs.occurrence}})));
   }
+  tools.type='button';tools.className='field-tools';tools.textContent='⋯';tools.contentEditable='false';tools.tabIndex=-1;dom.append(tools);
+  tools.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('fieldtools',{detail:{occurrence:editor.state.doc.nodeAt(getPos()).attrs.occurrence}})));
   remove.type='button';remove.className='field-remove';remove.textContent='×';remove.contentEditable='false';remove.tabIndex=-1;dom.append(remove);
   remove.addEventListener('click',()=>document.dispatchEvent(new CustomEvent('fieldremove',{detail:{occurrence:editor.state.doc.nodeAt(getPos()).attrs.occurrence}})));
   const update=n=>{
@@ -49,10 +51,11 @@ export const Field=Node.create({
    if(def?.inputHint){dom.setAttribute('aria-description',def.inputHint);dom.dataset.maxLength=def.maxLength;contentDOM.setAttribute('inputmode','numeric');}
    contentDOM.dataset.label=dom.getAttribute('aria-label');
    if(control)control.setAttribute('aria-label','Choices for '+dom.getAttribute('aria-label'));
+   tools.setAttribute('aria-label','Field actions for '+dom.getAttribute('aria-label'));tools.title='Field actions';
    remove.setAttribute('aria-label','Remove '+dom.getAttribute('aria-label')+' occurrence');remove.title='Remove this occurrence; its value stays in the patient session';
    return true;
   };update(node);
-  return {dom,contentDOM,stopEvent:event=>event.type==='mousedown'||event.type==='click'||!!event.target.closest?.('.inline-choice,.field-remove,.editor-dropdown'),update:n=>n.type.name==='field'&&update(n),ignoreMutation:m=>!!m.target.closest?.('.inline-choice,.field-remove,.editor-dropdown')||m.target===dom||m.type==='attributes'&&m.target===contentDOM};
+  return {dom,contentDOM,stopEvent:event=>event.type==='mousedown'||event.type==='click'||!!event.target.closest?.('.inline-choice,.field-tools,.field-remove,.editor-dropdown'),update:n=>n.type.name==='field'&&update(n),ignoreMutation:m=>!!m.target.closest?.('.inline-choice,.field-tools,.field-remove,.editor-dropdown')||m.target===dom||m.type==='attributes'&&m.target===contentDOM};
  };},
 });
 export const Phrase=Node.create({name:'phrase',group:'inline',inline:true,content:'inline*',selectable:false,addAttributes(){return {guard:{default:[]},condition:{default:null},printCondition:{default:null},hidden:{default:false}};},renderHTML({node}){return ['span',{class:'optional-phrase',...(node.attrs.hidden?{hidden:true}:{})},0];}});

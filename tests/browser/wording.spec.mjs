@@ -104,18 +104,18 @@ for(const language of ['th','en']){
  test(`HIV continuity and injection defaults stay editable through removal and restoration: ${language}`,async({page})=>{
   await open(page,'referral',language);await page.evaluate(()=>clinical.addSections(['hiv','syphilis']));
   const field=id=>page.locator(`.tiptap [data-field-id="${id}"] .field-content`).filter({visible:true}).first();
-  await expect(field('pickup.date')).toHaveText(language==='th'?'10/10/2569':'10 Oct 2026');await expect(field('pickup.days')).toHaveText('60');
-  await expect(field('syphilis.start')).toHaveText(language==='th'?'10/10/2569':'10 Oct 2026');await expect(field('syphilis.dose2')).toHaveText(language==='th'?'17/10/2569':'17 Oct 2026');
+  await expect(field('pickup.date')).toHaveText(language==='th'?'10 ต.ค. 2569':'10 Oct 2026');await expect(field('pickup.days')).toHaveText('60');
+  await expect(field('syphilis.start')).toHaveText(language==='th'?'10 ต.ค. 2569':'10 Oct 2026');await expect(field('syphilis.dose2')).toHaveText(language==='th'?'17 ต.ค. 2569':'17 Oct 2026');
   await expect(page.locator('[data-section-id="syphilis"]')).toContainText(language==='th'?'ผู้ป่วยมีกำหนดรับการรักษาด้วย Benzathine':'The patient is scheduled to receive Benzathine');
   for(const n of [1,2,3])await expect(field(n===1?'syphilis.start':`syphilis.dose${n}`)).toBeVisible();
   expect(await pdfText(page)).not.toMatch(/\bBPG\b|was administered/);
   await set(page,{'pickup.date':'09/10/2026','pickup.days':'30','syphilis.dose2':'18/10/2026'});
   for(const id of ['hiv','syphilis']){await page.locator(`[data-section-control="${id}"]`).getByRole('button',{name:/^Remove:/}).click();await page.getByRole('button',{name:id==='hiv'?'Restore: Retroviral Infection':'Restore: Active Syphilis',exact:true}).click();}
-  await expect(field('pickup.days')).toHaveText('30');await expect(field('syphilis.dose2')).toHaveText(language==='th'?'18/10/2569':'18 Oct 2026');
+  await expect(field('pickup.days')).toHaveText('30');await expect(field('syphilis.dose2')).toHaveText(language==='th'?'18 ต.ค. 2569':'18 Oct 2026');
   await page.getByRole('button',{name:'Remove Last medication pick-up date occurrence',exact:true}).click();
   const withoutDate=await pdfText(page);expect(withoutDate).toContain(language==='th'?'ผู้ป่วยได้รับยาเพียงพอสำหรับ 30 วัน':'A 30-day medication supply was provided.');expect(withoutDate).not.toContain(language==='th'?'ผู้ป่วยรับยาครั้งล่าสุดเมื่อวันที่':'last collected medication on');
   await page.getByRole('button',{name:'Restore occurrence: Last medication pick-up date',exact:true}).click();
-  await expect(field('pickup.date')).toHaveText(language==='th'?'09/10/2569':'09 Oct 2026');expect(await pdfText(page)).toContain(language==='th'?'โดยมียาเพียงพอสำหรับ 30 วัน':'with a 30-day supply');
+  await expect(field('pickup.date')).toHaveText(language==='th'?'09 ต.ค. 2569':'09 Oct 2026');expect(await pdfText(page)).toContain(language==='th'?'โดยมียาเพียงพอสำหรับ 30 วัน':'with a 30-day supply');
  });
  test(`Other purpose is an inline editable field with required validation: ${language}`,async({page})=>{
   await open(page,'referral',language);await page.getByRole('button',{name:'Choices for Referral purpose',exact:true}).click();

@@ -920,6 +920,7 @@
 .main-tools {
   position: relative;
   justify-content: space-between;
+  align-items: center;
   min-height: 44px;
 }
 .main-left,.main-actions {
@@ -929,7 +930,8 @@
   flex-wrap: wrap;
 }
 .main-left {
-  max-width: 46%;
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .main-actions {
   margin-left: auto;
@@ -940,10 +942,7 @@
   max-width: 230px;
 }
 .toolbar-brand {
-  position: absolute;
-  left: 50%;
-  top: calc(50% - 5px);
-  transform: translate(-50%,-50%);
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -976,7 +975,6 @@
 }
 @media (max-width:1050px) {
   .main-left {
-    max-width: none;
     width: 100%;
   }
   .document-name {
@@ -1063,9 +1061,9 @@
   color: #5f7380;
 }
 .template-selector {
-  max-width: 285px;
+  max-width: 210px;
 }
-.clinical-field .inline-choice,.clinical-field .field-remove {
+.clinical-field .inline-choice,.clinical-field .field-tools,.clinical-field .field-remove {
   display: inline-block !important;
   width: 16px;
   min-width: 0;
@@ -1080,10 +1078,13 @@
   color: #47758a !important;
   border-radius: 2px !important;
 }
+.clinical-field .field-tools {
+  color: #5b7c8d !important;
+}
 .clinical-field .field-remove {
   color: #9a5a50 !important;
 }
-.clinical-field .inline-choice:hover,.clinical-field .field-remove:hover {
+.clinical-field .inline-choice:hover,.clinical-field .field-tools:hover,.clinical-field .field-remove:hover {
   background: #c8e5ed !important;
 }
 .picture-frame {
@@ -1400,36 +1401,45 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  margin-bottom: 8px;
+  gap: 5px;
+  margin: 0;
 }
 .patient-lookup input {
-  width: 140px;
+  width: 120px;
+  border: 1px solid #ccd6da;
+  border-radius: 6px;
+  padding: 6px 10px;
+  background: #fff;
+  color: #173f4b;
 }
 .patient-lookup output {
-  font-size: 13px;
+  font-size: 12px;
+  max-width: 260px;
 }
-.patient-reference {
-  position: fixed;
-  z-index: 20;
-  top: 22vh;
-  right: 16px;
-  width: min(26rem, calc(100vw - 32px));
-  padding: 12px;
-  border: 1px solid #9db5c0;
-  border-radius: 6px;
-  background: white;
-  box-shadow: 0 8px 20px #122d3820;
+.editor-app dialog.reference-dialog {
+  width: min(760px, 92vw);
+  max-height: 86vh;
+  overflow: auto;
+  margin: auto;
 }
-.patient-reference h2, .patient-reference h3 {
+.reference-dialog h2, .reference-dialog h3 {
   font-weight: 700;
 }
-.patient-reference output {
-  display: block;
+.reference-dialog output {
+  font-size: 12px;
+}
+.reference-dialog .choice-hint {
   margin: 4px 0;
 }
-.patient-reference-results {
-  max-height: 42vh;
+.reference-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+}
+.reference-dialog .patient-reference-results {
+  max-height: 46vh;
   overflow-y: auto;
   scrollbar-gutter: stable;
   scrollbar-color: #78909c #eef2f4;
@@ -1448,6 +1458,39 @@
 }
 .patient-reference-results section + section {
   margin-top: 8px;
+}
+.reference-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.reference-list .field-choice {
+  align-items: flex-start;
+  padding: 6px 4px;
+}
+.reference-list .field-choice input {
+  margin-top: 2px;
+}
+.reference-list .field-choice small {
+  margin-left: 4px;
+}
+.field-tools-content p {
+  font-size: 12px;
+  color: #5e7781;
+  margin: 6px 0;
+}
+.field-tools-content label {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
+}
+.field-tools-content .panel-actions {
+  margin-top: 10px;
+}
+.image-tools label {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0;
 }
 .tiptap .fm-mark, .tiptap .fm-space {
   position: relative;
@@ -1544,6 +1587,61 @@
   color: #547486;
   pointer-events: none;
   user-select: none;
+}
+.main-tools {
+  gap: 8px;
+}
+.format-tools {
+  gap: 2px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.main-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-wrap: wrap;
+}
+.format-tools button {
+  padding: 4px 5px;
+  min-width: 28px;
+}
+.format-tools button:has(svg) {
+  padding: 4px 5px;
+}
+.format-tools select {
+  padding: 4px 5px;
+}
+.format-tools select[aria-label="Formatting"] {
+  width: 96px;
+}
+.format-tools select[aria-label="Font size"] {
+  width: 44px;
+}
+.format-tools select[aria-label="Paragraph style"] {
+  width: 82px;
+}
+.format-tools select[aria-label="Paragraph spacing"] {
+  width: 60px;
+}
+.format-tools select[aria-label="Table actions"] {
+  width: 66px;
+}
+.format-tools select[aria-label="Editor view"] {
+  width: 128px;
+}
+.format-tools .zoom-controls {
+  margin-left: 0;
+  gap: 2px;
+}
+.zoom-controls input[type=range] {
+  width: 40px;
+}
+.zoom-controls output {
+  min-width: 28px;
+}
+.main-actions button {
+  padding: 4px 5px;
 }
 @property --tw-rotate-x {
   syntax: "*";

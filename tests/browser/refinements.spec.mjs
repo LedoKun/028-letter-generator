@@ -19,9 +19,9 @@ async function pdfText(page){return page.evaluate(()=>{const flatten=value=>Arra
 for(const language of ['th','en'])test(`ART once-daily wording stays visible when a time is entered or cleared: ${language}`,async({page})=>{
  await open(page,'referral',language);await page.evaluate(()=>clinical.addSections(['hiv']));await insertAction(page,'medicine','medicine:art');
  const row=page.locator('.tiptap [data-kind="art"]'),id=await row.getAttribute('data-medication-row');await set(page,{[`art.${id}.name`]:'TDF/3TC/DTG',[`art.${id}.tablets`]:'1'});
- const frequency=language==='th'?'วันละ 1 ครั้ง':'once daily';await field(page,`art.${id}.time`).click();await page.keyboard.insertText('2000');await expect(row).toContainText(frequency);await page.keyboard.press('Tab');
+ const frequency=language==='th'?'วันละ 1 ครั้ง':'once daily';await field(page,`art.${id}.time`).locator('.field-content').click();await page.keyboard.insertText('2000');await expect(row).toContainText(frequency);await page.keyboard.press('Tab');
  const expected=language==='th'?'1 เม็ด วันละ 1 ครั้ง เวลา 20:00 น.':'1 tablet once daily at 20:00';await expect(field(page,`art.${id}.time`).locator('.field-content')).toHaveText('20:00');expect(await pdfText(page)).toContain(expected);
- await field(page,`art.${id}.time`).click();await page.keyboard.press('Backspace');await page.keyboard.press('Tab');await expect(row).toContainText(frequency);expect(await pdfText(page)).toContain(frequency);expect(await pdfText(page)).not.toContain('20:00');
+ await field(page,`art.${id}.time`).locator('.field-content').click();await page.keyboard.press('Backspace');await page.keyboard.press('Tab');await expect(row).toContainText(frequency);expect(await pdfText(page)).toContain(frequency);expect(await pdfText(page)).not.toContain('20:00');
 });
 
 for(const language of ['th','en']){
@@ -34,12 +34,12 @@ for(const language of ['th','en']){
    return {rows:tops.length,fields:paragraphs.map(paragraph=>[...paragraph.querySelectorAll('[data-field-id]')].filter(node=>!node.closest('[hidden]')).map(node=>node.dataset.fieldId))};
   });
   expect(layout.rows).toBe(3);expect(layout.fields).toHaveLength(3);expect(layout.fields[1]).toEqual(['patient.dob','patient.age',...(['referral','medical'].includes(template)?['patient.sex']:template==='medication'?['patient.nationality']:[])]);expect(layout.fields[2]).toEqual(['patient.identificationNumber','patient.passport']);
-  const exported=await page.evaluate(()=>{const flatten=node=>Array.isArray(node)?node.map(flatten).join(''):!node||typeof node!=='object'?'':(typeof node.text==='string'?node.text:flatten(node.text))+flatten(node.stack);return clinical.payload().payload.content.filter(node=>/FICTIONAL PATIENT|10\/10\/(2000|2543)|10 Oct 2000|AB123456/.test(flatten(node))).map(flatten);});
+  const exported=await page.evaluate(()=>{const flatten=node=>Array.isArray(node)?node.map(flatten).join(''):!node||typeof node!=='object'?'':(typeof node.text==='string'?node.text:flatten(node.text))+flatten(node.stack);return clinical.payload().payload.content.filter(node=>/FICTIONAL PATIENT|10\/10\/(2000|2543)|10 Oct 2000|10 ต\.ค\. 2543|AB123456/.test(flatten(node))).map(flatten);});
   expect(exported).toHaveLength(3);expect(exported[2]).toContain('1234567890123');expect(exported[2]).toContain('AB123456');
   if(['referral','medical'].includes(template))expect(exported[1]).toMatch(language==='th'?/อายุ.*เพศ/:/Age:.*Sex:/);
   if(template==='medication')await expect(field(page,'patient.name').locator('xpath=ancestor::p/preceding-sibling::*[1]').locator('[data-field-id="document.addressee"]')).toHaveCount(1);
-  await page.keyboard.press('Escape');await expect(page.locator('.editor-dropdown')).toHaveCount(0);await field(page,'patient.age').click();await page.keyboard.press('Tab');expect(await page.evaluate(()=>clinical.editor.state.selection.$from.parent.attrs.id)).toBe(['referral','medical'].includes(template)?'patient.sex':template==='medication'?'patient.nationality':'patient.identificationNumber');
-  await set(page,{'patient.identificationNumber':''});const text=await pdfText(page);expect(text).not.toMatch(/Identification No\.|เลขที่เอกสารแสดงตนที่บันทึกไว้ในระบบ/);expect(text).toContain('AB123456');
+  await page.keyboard.press('Escape');await expect(page.locator('.editor-dropdown')).toHaveCount(0);await field(page,'patient.age').locator('.field-content').click();await page.keyboard.press('Tab');expect(await page.evaluate(()=>clinical.editor.state.selection.$from.parent.attrs.id)).toBe(['referral','medical'].includes(template)?'patient.sex':template==='medication'?'patient.nationality':'patient.identificationNumber');
+  await set(page,{'patient.identificationNumber':''});const text=await pdfText(page);expect(text).not.toMatch(/Identification No\.|เลขที่เอกสารแสดงตน/);expect(text).toContain('AB123456');
  });
  test(`ART adherence uses the requested wording and keeps its value when switching language: ${language}`,async({page})=>{
   await open(page,'referral',language);await page.evaluate(()=>clinical.addSections(['hiv']));await set(page,{'hiv.adherence':'>95%'});

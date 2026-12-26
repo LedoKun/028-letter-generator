@@ -20,11 +20,11 @@
 .official-header>div{line-height:1.4;padding-bottom:2pt}.official-header strong{font-size:8.5pt}
 .official-header>div,.official-header strong{font-size:7.5pt}.official-footer{font-size:6.5pt}.editor-dropdown .dialog-actions{margin-top:8px}.editor-dropdown .catalogue-search{padding:6px 10px}.editor-app dialog{margin:auto}
 /* The interface is English; document prose and values retain the chosen letter language. */
-.main-tools{position:relative;justify-content:space-between;min-height:44px}.main-left,.main-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.main-left{max-width:46%}.main-actions{margin-left:auto}.document-name{margin:0 0 0 6px;font-size:12px;max-width:230px}.toolbar-brand{position:absolute;left:50%;top:calc(50% - 5px);transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;pointer-events:none;white-space:nowrap}.toolbar-brand img{width:26px;height:26px;border-radius:5px}.toolbar-brand strong{display:block;font-size:11px;letter-spacing:.05em;color:#d8edf4}.toolbar-brand small{display:block;font-size:9px;color:#91b0c0}.document-language{font-size:12px!important}@media(max-width:1390px){.toolbar-brand{display:none}}@media(max-width:1050px){.main-left{max-width:none;width:100%}.document-name{width:auto;order:0}.main-actions{margin-left:0}}
+.main-tools{position:relative;justify-content:space-between;align-items:center;min-height:44px}.main-left,.main-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.main-left{flex:1 1 auto;min-width:0}.main-actions{margin-left:auto}.document-name{margin:0 0 0 6px;font-size:12px;max-width:230px}.toolbar-brand{margin-left:auto;display:flex;align-items:center;gap:8px;pointer-events:none;white-space:nowrap}.toolbar-brand img{width:26px;height:26px;border-radius:5px}.toolbar-brand strong{display:block;font-size:11px;letter-spacing:.05em;color:#d8edf4}.toolbar-brand small{display:block;font-size:9px;color:#91b0c0}.document-language{font-size:12px!important}@media(max-width:1390px){.toolbar-brand{display:none}}@media(max-width:1050px){.main-left{width:100%}.document-name{width:auto;order:0}.main-actions{margin-left:0}}
 .editor-app,.tiptap,.official-header>div,.official-footer{font-family:'Sarabun',sans-serif}.editor-app{font-size:15px}.tiptap{font-size:10pt;line-height:1.4}.tiptap h1{font-size:16pt;text-align:center;margin-bottom:5pt}.tiptap h2{font-size:10pt}.official-header>div{font-size:6.5pt;line-height:1.4}.official-header strong{font-size:9pt}.official-footer{font-size:6.5pt}.template-home h1{font-family:'Sarabun',sans-serif}.picture-node{margin:8pt 0;max-width:100%;text-align:center}.picture-node img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(233mm - 16pt);margin:0 auto}.picture-node.ProseMirror-selectednode{outline:2px solid #7bcde1;outline-offset:3px}.picture-caption{font-size:10pt;margin-top:4pt}.image-tools input{width:100%;border:1px solid #3b515f;padding:6px;border-radius:4px}
 .official-header img{background:#fff}
 
-.editor-app{color-scheme:light;background:#edf2f4;color:#18323f}.editor-toolbar{background:#f9fbfc}.toolbar-brand{color:#284757}.toolbar-brand small{color:#5f7380}.template-selector{max-width:285px}.clinical-field .inline-choice,.clinical-field .field-remove{display:inline-block!important;width:16px;min-width:0;height:17px;border:0!important;background:transparent!important;padding:0!important;margin:0 1px!important;vertical-align:baseline;cursor:pointer;font:12px Sarabun!important;color:#47758a!important;border-radius:2px!important}.clinical-field .field-remove{color:#9a5a50!important}.clinical-field .inline-choice:hover,.clinical-field .field-remove:hover{background:#c8e5ed!important}.picture-frame{position:relative;margin:0 auto;max-width:100%;line-height:0}.picture-frame img{display:block;width:100%;height:auto;max-height:none;margin:0}.picture-resize{position:absolute;bottom:-4px;width:11px;height:11px;min-width:0;border:1px solid #236e85!important;border-radius:2px!important;background:#e3f4fa!important;padding:0!important;cursor:nwse-resize}.picture-resize.right{right:-4px}.picture-resize.left{left:-4px;cursor:nesw-resize}.picture-resize:focus-visible{outline:2px solid #276d90;outline-offset:2px}.picture-node.ProseMirror-selectednode{outline-color:#4897b0}.manual-page-break::before{color:#78919c}
+.editor-app{color-scheme:light;background:#edf2f4;color:#18323f}.editor-toolbar{background:#f9fbfc}.toolbar-brand{color:#284757}.toolbar-brand small{color:#5f7380}.template-selector{max-width:210px}.clinical-field .inline-choice,.clinical-field .field-tools,.clinical-field .field-remove{display:inline-block!important;width:16px;min-width:0;height:17px;border:0!important;background:transparent!important;padding:0!important;margin:0 1px!important;vertical-align:baseline;cursor:pointer;font:12px Sarabun!important;color:#47758a!important;border-radius:2px!important}.clinical-field .field-tools{color:#5b7c8d!important}.clinical-field .field-remove{color:#9a5a50!important}.clinical-field .inline-choice:hover,.clinical-field .field-tools:hover,.clinical-field .field-remove:hover{background:#c8e5ed!important}.picture-frame{position:relative;margin:0 auto;max-width:100%;line-height:0}.picture-frame img{display:block;width:100%;height:auto;max-height:none;margin:0}.picture-resize{position:absolute;bottom:-4px;width:11px;height:11px;min-width:0;border:1px solid #236e85!important;border-radius:2px!important;background:#e3f4fa!important;padding:0!important;cursor:nwse-resize}.picture-resize.right{right:-4px}.picture-resize.left{left:-4px;cursor:nesw-resize}.picture-resize:focus-visible{outline:2px solid #276d90;outline-offset:2px}.picture-node.ProseMirror-selectednode{outline-color:#4897b0}.manual-page-break::before{color:#78919c}
 
 .tiptap ul.medication-row{display:block;padding-left:18pt;margin:0 0 2pt}
 .toolbar-brand strong{color:#284757}
@@ -70,17 +70,27 @@
 .continuous-view .manual-page-break { height: 0; border-top: 1px dashed #70818e; }
 .clinical-field[data-empty="true"] > .field-content { display: inline-block; }
 
-.patient-lookup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
-.patient-lookup input { width: 140px; }
-.patient-lookup output { font-size: 13px; }
-.patient-reference { position: fixed; z-index: 20; top: 22vh; right: 16px; width: min(26rem, calc(100vw - 32px)); padding: 12px; border: 1px solid #9db5c0; border-radius: 6px; background: white; box-shadow: 0 8px 20px #122d3820; }
-.patient-reference h2, .patient-reference h3 { font-weight: 700; }
-.patient-reference output { display: block; margin: 4px 0; }
-.patient-reference-results { max-height: 42vh; overflow-y: auto; scrollbar-gutter: stable; scrollbar-color: #78909c #eef2f4; }
+.patient-lookup { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 0; }
+.patient-lookup input { width: 120px; border: 1px solid #ccd6da; border-radius: 6px; padding: 6px 10px; background: #fff; color: #173f4b; }
+.patient-lookup output { font-size: 12px; max-width: 260px; }
+.editor-app dialog.reference-dialog { width: min(760px, 92vw); max-height: 86vh; overflow: auto; margin: auto; }
+.reference-dialog h2, .reference-dialog h3 { font-weight: 700; }
+.reference-dialog output { font-size: 12px; }
+.reference-dialog .choice-hint { margin: 4px 0; }
+.reference-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+.reference-dialog .patient-reference-results { max-height: 46vh; overflow-y: auto; scrollbar-gutter: stable; scrollbar-color: #78909c #eef2f4; }
 .patient-reference-results::-webkit-scrollbar { width: 10px; }
 .patient-reference-results::-webkit-scrollbar-track { background: #eef2f4; border-radius: 5px; }
 .patient-reference-results::-webkit-scrollbar-thumb { background: #78909c; border-radius: 5px; border: 2px solid #eef2f4; }
 .patient-reference-results section + section { margin-top: 8px; }
+.reference-list { list-style: none; margin: 0; padding: 0; }
+.reference-list .field-choice { align-items: flex-start; padding: 6px 4px; }
+.reference-list .field-choice input { margin-top: 2px; }
+.reference-list .field-choice small { margin-left: 4px; }
+.field-tools-content p { font-size: 12px; color: #5e7781; margin: 6px 0; }
+.field-tools-content label { display: grid; gap: 4px; margin: 6px 0; }
+.field-tools-content .panel-actions { margin-top: 10px; }
+.image-tools label { display: grid; gap: 4px; margin: 6px 0; }
 
 .tiptap .fm-mark, .tiptap .fm-space { position: relative; }
 .tiptap .fm-mark { font-size: 0; line-height: 0; }
@@ -111,3 +121,16 @@
 .letter-body > p:first-child:has(> br.ProseMirror-trailingBreak:only-child)::before {
   content: 'Type text or / to insert'; position: absolute; color: #547486; pointer-events: none; user-select: none;
 }
+
+/* Compact two-row toolbar: keep all controls accessible while wrapping only on narrow screens. */
+.main-tools{gap:8px}.format-tools{gap:2px;flex-wrap:wrap;font-size:13px}.main-actions{display:flex;align-items:center;gap:2px;flex-wrap:wrap}
+.format-tools button{padding:4px 5px;min-width:28px}.format-tools button:has(svg){padding:4px 5px}
+.format-tools select{padding:4px 5px}
+.format-tools select[aria-label="Formatting"]{width:96px}
+.format-tools select[aria-label="Font size"]{width:44px}
+.format-tools select[aria-label="Paragraph style"]{width:82px}
+.format-tools select[aria-label="Paragraph spacing"]{width:60px}
+.format-tools select[aria-label="Table actions"]{width:66px}
+.format-tools select[aria-label="Editor view"]{width:128px}
+.format-tools .zoom-controls{margin-left:0;gap:2px}.zoom-controls input[type=range]{width:40px}.zoom-controls output{min-width:28px}
+.main-actions button{padding:4px 5px}

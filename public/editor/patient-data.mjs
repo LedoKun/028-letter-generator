@@ -15,6 +15,8 @@ export function validateSnapshot(raw, requestedHn) {
     || raw.identity_verified !== true || patient?.hn !== requestedHn
     || !text(patient.full_name, 300) || !patient.full_name.trim()
     || !optionalText(patient.identification_number, 100) || !optionalText(patient.sex, 80)
+    || !optionalText(patient.salutation, 40)
+    || (patient.salutation_conflict != null && typeof patient.salutation_conflict !== 'boolean')
     || (patient.date_of_birth != null && !isoDate(patient.date_of_birth))
     || !text(raw.retrieved_at, 40) || !Number.isFinite(Date.parse(raw.retrieved_at))
     || typeof raw.cached !== 'boolean'
@@ -23,12 +25,13 @@ export function validateSnapshot(raw, requestedHn) {
     throw new Error('Invalid patient data');
   }
 
-  const results = laboratory.results.map(({ test, result, unit, date, titer_reference }) => {
+  const results = laboratory.results.map(({ id, test, result, unit, date, titer_reference, reference, flag, titer_note }) => {
     if (!text(test, 300) || !text(result, 4096) || !optionalText(unit, 100) || !isoDate(date)
-      || !optionalText(titer_reference,100)) {
+      || !optionalText(id, 200) || !optionalText(titer_reference, 100)
+      || !optionalText(reference, 300) || !optionalText(flag, 100) || !optionalText(titer_note, 1024)) {
       throw new Error('Invalid laboratory observation');
     }
-    return { test, result, unit, date, titer: titer_reference };
+    return { id: id || null, test, result, unit, date, titer: titer_reference, reference, flag, titerNote: titer_note };
   });
   const history = medications.history.map(({ date, items }) => {
     if (!isoDate(date) || !Array.isArray(items)) throw new Error('Invalid medication record');
@@ -39,9 +42,9 @@ export function validateSnapshot(raw, requestedHn) {
       return { name, quantity, instructions };
     }) };
   });
-  const { hn, full_name, identification_number, date_of_birth, sex } = patient;
+  const { hn, full_name, identification_number, date_of_birth, sex, salutation, salutation_conflict } = patient;
   return {
-    patient: { hn, full_name, identification_number, date_of_birth, sex },
+    patient: { hn, full_name, identification_number, date_of_birth, sex, salutation, salutation_conflict: salutation_conflict === true },
     laboratory: { status: laboratory.status, scope: laboratory.scope === 'clinic_records' ? 'clinic_records' : null, results },
     medications: { status: medications.status, history },
     status: raw.status, cached: raw.cached, retrievedAt: raw.retrieved_at,
@@ -96,11 +99,25 @@ export function demographics(patient) {
   const sex = patient.sex?.trim().toLowerCase();
   return Object.fromEntries(Object.entries({
     'patient.hn': patient.hn,
+    'patient.salutation': patient.salutation,
     'patient.name': patient.full_name,
     'patient.dob': patient.date_of_birth,
     'patient.sex': ({ male: 'MALE', female: 'FEMALE', m: 'MALE', f: 'FEMALE', 'ชาย': 'MALE', 'หญิง': 'FEMALE' })[sex],
     'patient.identificationNumber': isMaskedValue(patient.identification_number) ? null : patient.identification_number,
   }).filter(([, value]) => typeof value === 'string' && value.trim()));
+}
+
+// PatientData is authoritative for laboratory selection; suggestions use its current results only.
+export function patientImportValues(snapshot, language = 'en') {
+  const values = {};
+  if (snapshot?.laboratory) {
+    for (const suggestion of labSuggestions(snapshot.laboratory, language)) {
+      for (const [id, value] of Object.entries(suggestion.values)) {
+        if (typeof value === 'string' && value.trim()) values[id] = value;
+      }
+    }
+  }
+  return { ...values, ...demographics(snapshot?.patient || {}) };
 }
 
 export async function fetchSnapshot(hn, forceRefresh, signal) {

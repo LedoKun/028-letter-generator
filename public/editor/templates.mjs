@@ -594,7 +594,7 @@ export function buildBlock(id, language, template = 'referral') {
       ...buildBlock('dobAge', language, template).content,
       P([
         G('patient.identificationNumber', [
-          B('เลขที่เอกสารแสดงตนที่บันทึกไว้ในระบบ ', 'Identification No.: ', { idTypeSource: 'patient.identificationType' }),
+          B('เลขที่เอกสารแสดงตน ', 'Identification No.: ', { idTypeSource: 'patient.identificationType' }),
           F('patient.identificationNumber'),
           T('  ', '  '),
         ]),

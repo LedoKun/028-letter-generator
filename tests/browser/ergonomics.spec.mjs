@@ -56,7 +56,7 @@ test('Escape preserves pending choices and Shift+Tab goes to the previous field'
 });
 test('typing dates without slashes is bounded, validated and converted after completion',async({page})=>{
  await open(page,'th');await field(page,'patient.dob').click();await expect(field(page,'patient.dob')).toHaveAttribute('title',/DD\/MM\/YYYY.*CE\/BE.*do not need to enter "\/"/);await expect(field(page,'patient.dob')).toHaveAttribute('data-max-length','10');
- await page.keyboard.type('101020001234');await expect(field(page,'patient.dob').locator('.field-content')).toHaveText('10/10/2000');await page.keyboard.press('Tab');expect((await values(page))['patient.dob'].value).toBe('2000-10-10');await expect(field(page,'patient.dob').locator('.field-content')).toHaveText('10/10/2543');
+ await page.keyboard.type('101020001234');await expect(field(page,'patient.dob').locator('.field-content')).toHaveText('10/10/2000');await page.keyboard.press('Tab');expect((await values(page))['patient.dob'].value).toBe('2000-10-10');await expect(field(page,'patient.dob').locator('.field-content')).toHaveText('10 ต.ค. 2543');
  await field(page,'patient.dob').click();await paste(page,'11/11/20000');expect((await values(page))['patient.dob'].value).toBe('2000-10-10');await expect(page.locator('.validation-banner')).toContainText('existing value was kept');
  await paste(page,'31/02/2026');await page.keyboard.press('Tab');await expect(field(page,'patient.dob')).toHaveAttribute('aria-invalid','true');expect((await values(page))['patient.dob'].value).toBe('31/02/2026');
  await field(page,'patient.dob').click();await paste(page,'29022567');await page.keyboard.press('Tab');expect((await values(page))['patient.dob'].value).toBe('2024-02-29');await expect(field(page,'patient.dob')).toHaveAttribute('aria-invalid','false');
@@ -66,7 +66,7 @@ test('month/year fields keep their precision, hint and six-digit limit',async({p
  await page.keyboard.type('0920229');await expect(field(page,'tpt.completed.start').locator('.field-content')).toHaveText('09/2022');await page.keyboard.press('Tab');expect((await values(page))['tpt.completed.start'].value).toBe('2022-09');
 });
 test('Explicit Thai National ID enables its format hint and entry limit',async({page})=>{
- await open(page);await field(page,'patient.identificationNumber').click();await page.getByLabel('Identification type').selectOption('thaiNationalId');await expect(page.getByText('Thai National ID uses 13 digits.',{exact:false})).toBeVisible();await field(page,'patient.identificationNumber').click();
+ await open(page);await field(page,'patient.identificationNumber').click();await field(page,'patient.identificationNumber').locator('.field-tools').click();await page.getByLabel('Identification type').selectOption('thaiNationalId');await expect(page.getByText('Thai National ID uses 13 digits.',{exact:false})).toBeVisible();await field(page,'patient.identificationNumber').click();
  await page.keyboard.type('1234567890123456');await expect(field(page,'patient.identificationNumber').locator('.field-content')).toHaveText('1-2345-67890-12-3');await page.keyboard.press('Tab');await field(page,'patient.identificationNumber').click();await paste(page,'12345678901234');
  expect((await values(page))['patient.identificationNumber'].value).toBe('1-2345-67890-12-3');await expect(page.locator('.validation-banner')).toContainText('existing value was kept');
 });

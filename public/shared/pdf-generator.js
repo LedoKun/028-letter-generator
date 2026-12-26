@@ -29,14 +29,15 @@
         'May', 'Jun', 'Jul', 'Aug',
         'Sep', 'Oct', 'Nov', 'Dec'
     ]);
-
-    function formatDate(date) {
-        return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${date.getFullYear()}`;
-    }
+    const MONTHS_TH = Object.freeze([
+        'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.',
+        'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.',
+        'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'
+    ]);
 
     function formatPrintedDate(date) {
         const day = pad2(date.getDate()), month = date.getMonth(), year = date.getFullYear();
-        return `${day}/${pad2(month + 1)}/${year + 543} (CE: ${day} ${MONTHS_EN[month]} ${year})`;
+        return `${day} ${MONTHS_TH[month]} ${year + 543} (${day} ${MONTHS_EN[month]} ${year})`;
     }
 
     function formatIsoDateTime(date) {

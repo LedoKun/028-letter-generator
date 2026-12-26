@@ -43,11 +43,11 @@ export function validateIdentificationNumber(value, idType = 'unspecified') {
 
 export function identificationLabel(idType, language) {
   const table = {
-    unspecified: ['เลขที่เอกสารแสดงตนที่บันทึกไว้ในระบบ', 'Identification No.'],
+    unspecified: ['เลขที่เอกสารแสดงตน', 'Identification No.'],
     thaiNationalId: ['เลขประจำตัวประชาชน', 'National ID'],
     passport: ['เลขที่หนังสือเดินทาง', 'Passport no.'],
     workPermit: ['เลขที่ใบอนุญาตทำงาน', 'Work permit no.'],
-    other: ['เลขที่เอกสารแสดงตนที่บันทึกไว้ในระบบ', 'Identification No.'],
+    other: ['เลขที่เอกสารแสดงตน', 'Identification No.'],
   };
   const pair = table[idType] || table.unspecified;
   return pair[language === 'en' ? 1 : 0];

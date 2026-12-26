@@ -20,7 +20,7 @@ test('clinical sections retain explicit disease status and use natural medical l
  const source=read('public/editor/templates.mjs');assert.match(source,/เห็นสมควรให้ผู้ป่วยหยุดพักรักษาตัว/);assert.match(source,/has been advised to take medical leave from/);assert.match(source,/Suspected Mpox/);assert.match(source,/Treated Syphilis/);assert.doesNotMatch(source,/ผู้ป่วยได้ทำการ|Treatment finished|Other\(s\)/);
 });
 test('one Clear Form action and on-demand blob preview replace the old form actions',()=>{
- const source=read('public/editor/main.mjs');assert.equal((source.match(/button\(ui\('clear'\)/g)||[]).length,1);assert.match(source,/PdfGenerator\.generateBlob/);assert.match(source,/snapshot\.errors/);assert.doesNotMatch(source,/setupPdfPreview|Save Draft|generateDataUrl|Reset Template/);
+ const source=read('public/editor/main.mjs');assert.equal((source.match(/,clearForm,/g)||[]).length,1);assert.match(source,/PdfGenerator\.generateBlob/);assert.match(source,/snapshot\.errors/);assert.doesNotMatch(source,/setupPdfPreview|Save Draft|generateDataUrl|Reset Template/);
 });
 test('all eleven original disease choices, independent medications and pick-up are available',async()=>{
  const {SECTIONS,buildSection}=await import('../public/editor/templates.mjs');assert.equal(Object.values(SECTIONS).filter(s=>s.disease&&s.originalIds.length).length,11);

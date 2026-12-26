@@ -1,7 +1,7 @@
 import { legacyOptions, mpoxLabels } from './legacy-options.mjs';
 
 export const TEMPLATE_NAMES = {
-  referral: ['หนังสือส่งตัวผู้ป่วย', 'Medical Referral Letter'],
+  referral: ['บันทึกข้อความ', 'Medical Referral Letter'],
   medical: ['ใบรับรองแพทย์', 'Medical Certificate'],
   medication: ['หนังสือรับรองการพกยา', 'Medication Certificate for Travel'],
   freeform: ['หนังสือแบบกำหนดเอง', 'Free-form / Custom Letter'],
@@ -11,7 +11,7 @@ export const label = (pair, language) => pair[language === 'en' ? 1 : 0];
 
 export const DOCUMENT_TITLES = [
   { value: 'medicalCertificate', labels: ['ใบรับรองแพทย์', 'Medical Certificate'] },
-  { value: 'referralLetter', labels: ['หนังสือส่งตัวผู้ป่วย', 'Referral Letter'] },
+  { value: 'referralLetter', labels: ['บันทึกข้อความ', 'Referral Letter'] },
   { value: 'medicalNotes', labels: ['บันทึกข้อความ', 'Medical Notes'] },
   { value: 'medicalSummary', labels: ['หนังสือสรุปประวัติการรักษา', 'Medical Summary'] },
   { value: 'medicalConsultation', labels: ['หนังสือขอปรึกษาทางการแพทย์', 'Medical Consultation Letter'] },
@@ -37,17 +37,23 @@ const options = (id) =>
       ],
     }));
 
+const salutationOptions = [
+  ...options('salutation'),
+  { value: 'MASTER', labels: ['เด็กชาย', 'Master'] },
+  { value: 'YOUNG_MISS', labels: ['เด็กหญิง', 'Miss'] },
+];
+
 const definitions = [
   ['document.date', 'letterDate', 'Document date', 'วันที่ในเอกสาร', 'date', { required: true }],
   ['patient.hn', 'hn', 'Hospital number (HN)', 'เลขประจำตัวผู้ป่วย (HN)', 'text'],
   ['patient.name', 'patientName', 'Patient name', 'ชื่อ-นามสกุลผู้ป่วย', 'text', { required: true }],
   ['patient.dob', 'dob', 'Date of birth', 'วันเกิด', 'date'],
   ['patient.age', 'patientAge', 'Age', 'อายุ', 'integer', { dependencies: ['patient.dob', 'document.date', 'examination.date'], calculated: true }],
-  ['patient.salutation', 'salutation,patientSalutation', 'Salutation', 'คำนำหน้าชื่อ', 'choice', { options: options('salutation') }],
+  ['patient.salutation', 'salutation,patientSalutation', 'Salutation', 'คำนำหน้าชื่อ', 'choice', { options: salutationOptions }],
   ['patient.salutationOther', 'otherSalutation,otherPatientSalutation', 'Custom salutation', 'คำนำหน้าชื่ออื่น', 'text'],
   ['patient.sex', 'patientGender', 'Sex', 'เพศ', 'choice', { options: options('patientGender') }],
   ['patient.passport', 'passportNumber', 'Passport number', 'เลขที่หนังสือเดินทาง', 'text', { uppercase: true }],
-  ['patient.identificationNumber', 'nationalId,nationalIdNumber,identification_number', 'Identification No.', 'เลขที่เอกสารแสดงตนที่บันทึกไว้ในระบบ', 'identificationNumber'],
+  ['patient.identificationNumber', 'nationalId,nationalIdNumber,identification_number', 'Identification No.', 'เลขที่เอกสารแสดงตน', 'identificationNumber'],
   ['patient.identificationType', '', 'Identification type', 'ประเภทเอกสารประจำตัว', 'choice', { options: IDENTIFICATION_TYPES }],
   ['patient.nationality', 'nationality', 'Nationality', 'สัญชาติ', 'choice', { options: options('nationality') }],
   ['patient.nationalityOther', 'otherNationality', 'Custom nationality', 'สัญชาติอื่น', 'text'],
@@ -300,7 +306,7 @@ for (const field of Object.values(FIELDS)) {
     field.sections = ['hiv', field.id.startsWith('hiv.latestVL') ? 'viralLoad' : 'cd4'];
   }
   field.validation = ({
-    date: 'Gregorian date; DD/MM/YYYY with leading zeros (CE/BE detected automatically)',
+    date: 'Gregorian date; enter DD/MM/YYYY with leading zeros (CE/BE detected automatically)',
     partialDate: 'Valid date with original precision (DD/MM/YYYY, MM/YYYY, or YYYY)',
     monthYear: 'Valid month/year (MM/YYYY)',
     integer: 'Whole number, zero or greater',
@@ -316,7 +322,7 @@ for (const field of Object.values(FIELDS)) {
   if (['date', 'partialDate', 'monthYear'].includes(field.type)) {
     field.maxLength = field.type === 'monthYear' ? 7 : 10;
     field.maxDigits = field.type === 'monthYear' ? 6 : 8;
-    field.inputHint = `${field.type === 'monthYear' ? 'MM/YYYY' : 'DD/MM/YYYY'}. CE/BE years are detected automatically. Type digits; you do not need to enter "/". Maximum ${field.maxDigits} digits.`;
+    field.inputHint = `${field.type === 'monthYear' ? 'MM/YYYY' : 'DD/MM/YYYY'}. CE/BE years are detected automatically. Type digits; you do not need to enter "/". Displayed as ${field.type === 'monthYear' ? 'Dec 2026 or ธ.ค. 2569' : '26 Dec 2026 or 26 ธ.ค. 2569'}. Maximum ${field.maxDigits} digits.`;
     if (field.type === 'partialDate' || field.id === 'patient.dob') field.inputHint += ' A year or month/year is also accepted.';
   }
   if (field.type === 'identificationNumber') {
