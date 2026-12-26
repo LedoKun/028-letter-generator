@@ -11,7 +11,7 @@ const pdfText=page=>page.evaluate(()=>{const text=x=>Array.isArray(x)?x.map(text
 async function zoom(page,value){await page.getByRole('slider',{name:'Document zoom',exact:true}).evaluate((input,value)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));},value);await page.waitForFunction(()=>clinical.layout.stable);}
 
 test('the contextual insert button stays still during approach and its popup uses the button position',async({page})=>{
- await open(page,'freeform');const paragraph=page.locator('[data-writing-space]').first();await editParagraph(paragraph);
+ await open(page,'freeform');const paragraph=page.locator('[data-letter-body] > p').first();await editParagraph(paragraph);
  await page.keyboard.insertText(('Fictional text for several wrapped lines. ').repeat(8));
  for(const value of [100,150,200]){
   await zoom(page,value);await paragraph.scrollIntoViewIfNeeded();const box=await paragraph.boundingBox();
@@ -23,23 +23,28 @@ test('the contextual insert button stays still during approach and its popup use
  }
 });
 
-for(const language of ['th','en'])for(const template of ['referral','freeform'])test(`three blank writing lines precede the contact sentence and accept text: ${template}/${language}`,async({page})=>{
- await open(page,template,language);const lines=page.locator('[data-writing-space]');await expect(lines).toHaveCount(3);
- const heights=await lines.evaluateAll(nodes=>nodes.map(node=>node.getBoundingClientRect().height));for(const height of heights)expect(height).toBeGreaterThan(10);
- const closing=page.locator('.tiptap p[role="closing"]'),last=await lines.nth(2).boundingBox();expect((await closing.boundingBox()).y).toBeGreaterThanOrEqual(last.y+last.height);
- expect((await pdfText(page)).match(/\u00A0/g)?.length).toBe(3);
+function writingParagraph(page,template){
+ return page.locator(template==='freeform'?'[data-letter-body] > p':'[data-clinical-group="clinical"] > p').first();
+}
+
+for(const language of ['th','en'])for(const template of ['referral','freeform'])test(`ordinary prose accepts three user-entered lines before the closing: ${template}/${language}`,async({page})=>{
+ await open(page,template,language);const first=writingParagraph(page,template);
+ const before=await first.boundingBox();expect(before.height).toBeGreaterThan(10);
+ expect((await page.locator('.tiptap p[role="closing"]').boundingBox()).y).toBeGreaterThanOrEqual(before.y+before.height);
+ expect((await pdfText(page)).match(/\u00A0/g)?.length).toBe(1);
  if(template==='freeform')expect(await page.evaluate(()=>clinical.payload().errors.some(error=>error.id==='document.body'))).toBe(true);
- for(let i=0;i<3;i++){await editParagraph(lines.nth(i));await page.keyboard.insertText('FICTIONAL LINE '+(i+1));}
+ await editParagraph(first);
+ for(let i=1;i<=3;i++){if(i>1)await page.keyboard.press('Enter');await page.keyboard.insertText('FICTIONAL LINE '+i);}
  const text=await pdfText(page);expect(text).toMatch(/FICTIONAL LINE 1FICTIONAL LINE 2FICTIONAL LINE 3/);expect(text).not.toContain('\u00A0');
  if(template==='freeform')expect(await page.evaluate(()=>clinical.payload().errors.some(error=>error.id==='document.body'))).toBe(false);
 });
 
-for(const template of ['referral','freeform'])test(`inserted patient or clinical blocks precede the three writing lines: ${template}`,async({page})=>{
+for(const template of ['referral','freeform'])test(`inserted patient or clinical blocks coexist with free prose: ${template}`,async({page})=>{
  await open(page,template);await page.evaluate(template=>clinical.addSections([template==='freeform'?'identification':'tbActive']),template);await page.waitForFunction(()=>clinical.layout.stable);await page.keyboard.press('Escape');
- const field=page.locator(`.tiptap [data-field-id="${template==='freeform'?'patient.passport':'tbActive.nextReview'}"]`),lines=page.locator('[data-writing-space]');await expect(lines).toHaveCount(3);
- const last=await field.boundingBox(),first=await lines.first().boundingBox();expect(first.y).toBeGreaterThanOrEqual(last.y+last.height-1);
- await editParagraph(lines.first());await page.keyboard.insertText('FICTIONAL CUSTOM TEXT');await page.evaluate(()=>clinical.addSections(['crag']));await page.waitForFunction(()=>clinical.layout.stable);await page.keyboard.press('Escape');
- const text=await pdfText(page);if(template==='freeform')expect(text.indexOf('FICTIONAL CUSTOM TEXT')).toBeLessThan(text.indexOf('Positive serum cryptococcal antigen'));else expect(text.indexOf('Positive serum cryptococcal antigen')).toBeLessThan(text.indexOf('FICTIONAL CUSTOM TEXT'));expect(text.indexOf('FICTIONAL CUSTOM TEXT')).toBeLessThan(text.indexOf('Please contact Public Health Center'));expect(text.indexOf('Positive serum cryptococcal antigen')).toBeLessThan(text.indexOf('Please contact Public Health Center'));
+ const field=page.locator(`.tiptap [data-field-id="${template==='freeform'?'patient.passport':'tbActive.nextReview'}"]`),paragraph=writingParagraph(page,template);
+ const last=await field.boundingBox(),first=await paragraph.boundingBox();expect(first.y).toBeGreaterThanOrEqual(last.y+last.height-1);
+ await editParagraph(paragraph);await page.keyboard.insertText('FICTIONAL CUSTOM TEXT');await page.evaluate(()=>clinical.addSections(['crag']));await page.waitForFunction(()=>clinical.layout.stable);await page.keyboard.press('Escape');
+ const text=await pdfText(page);expect(text).toContain('Positive serum cryptococcal antigen');expect(text.indexOf('FICTIONAL CUSTOM TEXT')).toBeLessThan(text.indexOf('Please contact Public Health Center'));expect(text.indexOf('Positive serum cryptococcal antigen')).toBeLessThan(text.indexOf('Please contact Public Health Center'));
 });
 
 test('Clinical information lists diagnoses and findings while HIV details and administrative blocks have separate groups',async({page})=>{

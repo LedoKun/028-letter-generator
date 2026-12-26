@@ -1,0 +1,70 @@
+{
+	admin off
+	persist_config off
+	auto_https disable_redirects
+	skip_install_trust
+	default_sni {$SITE_TLS_NAME:localhost}
+}
+
+(patient_data_disabled) {
+	handle /api/v1/patient-data-status {
+		header Content-Type application/json
+		@getStatus method GET
+		respond @getStatus `{"enabled":false}` 200
+		respond 405
+	}
+	handle /api/v1/letter-data {
+		header Content-Type application/json
+		respond `{"schema_version":1,"error":{"code":"INTEGRATION_DISABLED","message":"Patient lookup is unavailable."}}` 503
+	}
+}
+
+(patient_data_enabled) {
+	handle /api/v1/patient-data-status {
+		header Content-Type application/json
+		@getStatus method GET
+		respond @getStatus `{"enabled":true}` 200
+		respond 405
+	}
+	handle /api/v1/letter-data {
+		@badMethod not method POST
+		@wrongOrigin not header Origin {$SITE_ORIGIN}
+		@wrongType not header_regexp Content-Type (?i)^application/json(?:\s*;.*)?$
+		route {
+			respond @badMethod 405
+			respond @wrongOrigin 403
+			respond @wrongType 415
+			request_body {
+				max_size 1KB
+			}
+			reverse_proxy {$PATIENT_DATA_URL} {
+				header_up Authorization "Bearer {$PATIENT_DATA_TOKEN}"
+				header_up Host {upstream_hostport}
+				header_down Cache-Control no-store
+				transport http {
+					tls_trust_pool file {$PATIENT_DATA_CA_CERT}
+					response_header_timeout 100s
+				}
+			}
+		}
+	}
+}
+
+https://{$SITE_HOST:localhost}:{$HTTPS_PORT:4000} {
+	tls internal
+	header /api/* Cache-Control no-store
+	import {$PATIENT_DATA_PROFILE:patient_data_disabled}
+	handle /api/* {
+		respond 404
+	}
+	handle {
+		root * /app/public
+		file_server
+	}
+	handle_errors {
+		@lookup path /api/v1/letter-data
+		header @lookup Content-Type application/json
+		header @lookup Cache-Control no-store
+		respond @lookup `{"schema_version":1,"error":{"code":"SERVICE_UNAVAILABLE","message":"Patient lookup is unavailable."}}` {err.status_code}
+	}
+}

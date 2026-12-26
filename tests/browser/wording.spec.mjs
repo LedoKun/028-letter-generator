@@ -29,12 +29,12 @@ for(const language of ['th','en']){
   await open(page,'referral',language);
   await set(page,{'patient.name':'FICTIONAL PATIENT','referral.customPurpose':'Clinician-entered referral detail'});
   await page.getByRole('button',{name:'Choices for Referral purpose',exact:true}).click();
-  await expect(page.locator('[data-choice-value="continuedCare"]').locator('..')).toContainText(language==='th'?'รับการรักษาต่อ':'continued care');
+  await expect(page.locator('[data-choice-value="continuedCare"]').locator('..')).toContainText(language==='th'?'รับการรักษาต่อเนื่อง':'continued medical care');
   await page.locator('[data-choice-value="diagnosticEvaluation"]').check();
   await page.getByRole('button',{name:'Apply selection',exact:true}).click();
   const before=await pdfText(page);
-  expect(before).toContain(language==='th'?'ขอส่งตัวผู้ป่วยรายนี้เพื่อ รับการรักษาต่อ และ การตรวจวินิจฉัยเพิ่มเติม':'for continued care and further diagnostic evaluation');
-  expect(before.indexOf(language==='th'?'ขอส่งตัวผู้ป่วยรายนี้เพื่อ':'am writing to refer')).toBeLessThan(before.indexOf(language==='th'?'ชื่อ-นามสกุล':'Full name'));expect(before).not.toMatch(/รายละเอียดเพิ่มเติมในการส่งตัว|Additional details:/);
+  expect(before).toContain(language==='th'?'ขอส่งตัวผู้ป่วยรายนี้เพื่อรับการรักษาต่อเนื่อง และ การตรวจวินิจฉัยเพิ่มเติม':'for continued medical care and further diagnostic evaluation');
+  expect(before.indexOf(language==='th'?'ขอส่งตัวผู้ป่วยรายนี้เพื่อ':'would like to refer')).toBeLessThan(before.indexOf(language==='th'?'ชื่อ-นามสกุล':'Full name'));expect(before).not.toMatch(/รายละเอียดเพิ่มเติมในการส่งตัว|Additional details:|detailed below|Details are provided below/);
   expect(before).toContain('Clinician-entered referral detail');if(language==='th')expect(before).not.toMatch(/[;:]/);
   await page.getByRole('button',{name:'Remove Referral purpose occurrence',exact:true}).click();
   await page.getByRole('button',{name:'Remove Custom referral purpose occurrence',exact:true}).click();
@@ -94,7 +94,7 @@ for(const language of ['th','en']){
   await open(page,'referral',language);await expect(page.locator('.tiptap [data-section-id="lab"]')).toHaveCount(1);
   await openInsert(page,'clinical');
   const ids=await page.locator('[data-section-choice]').evaluateAll(nodes=>nodes.map(n=>n.dataset.sectionChoice));
-  expect(ids).toEqual(['hiv','syphilis','mpox','hbv','hcvActive','syphilisHistory','hcvHistory','tbHistory','tbActive','crag','cmvr','tptCompleted','tptOngoing']);
+  expect(ids).toEqual(['hiv','syphilis','mpox','hbv','hcvActive','syphilisHistory','hcvHistory','tbHistory','tbActive','crag','cmvr','tptCompleted','tptOngoing','rpr','labResults']);
   for(const id of ids)await page.locator(`[data-section-choice="${id}"]`).check();
   await page.getByRole('dialog',{name:'Insert'}).getByRole('button',{name:'Insert selected blocks',exact:true}).click();
   const group=page.locator('.tiptap [data-clinical-group="clinical"]');

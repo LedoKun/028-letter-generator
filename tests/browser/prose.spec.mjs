@@ -13,18 +13,33 @@ const content=page=>page.evaluate(()=>clinical.payload().payload.content);
 const text=async page=>flatten(await content(page));
 const paragraphs=page=>page.evaluate(()=>{let count=0;clinical.editor.state.doc.descendants(node=>{if(node.type.name==='paragraph')count++;});return count;});
 
-for(const language of ['th','en'])test(`empty prose slots take no space and typed text paginates normally: ${language}`,async({page})=>{
- await open(page,'referral',language);await page.waitForFunction(()=>clinical.layout.stable);
- const probe=await page.evaluate(()=>{const editor=clinical.editor;let pos;editor.state.doc.descendants((node,p)=>{if(node.type.name==='clinicalGroup'&&node.attrs.id==='clinical')pos=p+1;});editor.commands.insertContentAt(pos,{type:'paragraph',content:[{type:'text',text:'FICTIONAL PAGINATION CHECK'}]});return pos;});
- await page.waitForFunction(()=>clinical.layout.stable);
- await page.evaluate(pos=>{const editor=clinical.editor,paragraph=editor.view.nodeDOM(pos),prompt=paragraph.nextElementSibling,origin=editor.view.dom.getBoundingClientRect().top,end=(297-30)*96/25.4,gap=end-8-(prompt.getBoundingClientRect().top-origin);editor.view.dispatch(editor.state.tr.setNodeMarkup(pos,null,{...editor.state.doc.nodeAt(pos).attrs,spacingAfter:(parseFloat(getComputedStyle(paragraph).marginBottom)+gap)*72/96}));},probe);
+async function paragraphNear(page,id,after=false){
+ await page.evaluate(({id,after})=>{
+  const e=clinical.editor;let position;
+  e.state.doc.descendants((node,pos)=>{if(node.type.name==='insertionPoint'&&node.attrs.id===id)position=pos+(after?node.nodeSize:0);});
+  e.commands.insertContentAt(position,{type:'paragraph'});
+  e.commands.setTextSelection(position+1);e.view.focus();
+ },{id,after});
+}
+
+for(const language of ['th','en'])test(`ordinary prose reflows without hidden insertion prompts: ${language}`,async({page})=>{
+ await open(page,'referral',language);
+ await expect(page.locator('[data-paragraph-prompt]')).toHaveCount(0);
+ const point=page.locator('[data-insertion-point="clinical"]');
+ expect(await point.evaluate(node=>node.getBoundingClientRect().height)).toBe(0);
+ await paragraphNear(page,'clinical');
+ await page.keyboard.insertText('FICTIONAL PAGINATION CHECK '.repeat(240));
  await page.waitForFunction(()=>clinical.layout.stable&&clinical.layout.pages>1);
- const prompt=page.locator('[data-insertion-point="clinical"]').locator('xpath=preceding-sibling::*[1]');await expect(prompt).toHaveAttribute('data-paragraph-prompt','');await expect(prompt.locator('.page-spacer')).toHaveCount(0);
- const bounds=await prompt.evaluate(node=>{const r=node.getBoundingClientRect(),origin=node.closest('.tiptap').getBoundingClientRect().top,page=297*96/25.4+24,index=Math.floor((r.top-origin)/page);return {height:r.height,index,top:r.top-origin-index*page,bottom:r.bottom-origin-index*page};});
- expect(bounds.height).toBe(0);
- await editParagraph(prompt);await page.keyboard.insertText('EDITED ON THE NEXT PAGE');expect(await text(page)).toContain('EDITED ON THE NEXT PAGE');await page.waitForFunction(()=>clinical.layout.stable);const edited=await prompt.boundingBox();expect(edited.height).toBeGreaterThan(10);expect(await text(page)).not.toMatch(/Click to add a paragraph|คลิกเพื่อเพิ่มย่อหน้า/);
- await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(prompt).toHaveAttribute('data-paragraph-prompt','');await expect(prompt.locator('.page-spacer')).toHaveCount(0);
- await page.evaluate(pos=>{const editor=clinical.editor;editor.commands.deleteRange({from:pos,to:pos+editor.state.doc.nodeAt(pos).nodeSize});},probe);await page.waitForFunction(()=>clinical.layout.stable&&clinical.layout.pages===1);await expect(prompt).toHaveAttribute('data-paragraph-prompt','');
+ await paragraphNear(page,'clinical',true);
+ await page.keyboard.insertText('EDITED ON THE NEXT PAGE');
+ expect(await text(page)).toContain('EDITED ON THE NEXT PAGE');
+ await page.evaluate(()=>{
+  const e=clinical.editor;let range;
+  e.state.doc.descendants((node,pos)=>{if(node.isTextblock&&node.textContent.startsWith('FICTIONAL PAGINATION CHECK'))range={from:pos,to:pos+node.nodeSize};});
+  e.commands.deleteRange(range);
+ });
+ await page.waitForFunction(()=>clinical.layout.stable&&clinical.layout.pages===1);
+ expect(await text(page)).toContain('EDITED ON THE NEXT PAGE');
 });
 
 for(const language of ['th','en'])for(const template of Object.keys(routes)){
@@ -33,15 +48,15 @@ for(const language of ['th','en'])for(const template of Object.keys(routes)){
   const points=await page.locator('.tiptap [data-insertion-point]').evaluateAll(nodes=>nodes.map(node=>node.dataset.insertionPoint));
   const targets=points.length?points:['body'];
   for(const id of targets){
-   const point=page.locator(`[data-insertion-point="${id}"]`),before=id==='body'?page.locator('[data-letter-body] > p').first():point.locator('xpath=preceding-sibling::*[1]');
-   await expect(before).toHaveAttribute('data-paragraph-prompt','');await editParagraph(before);
+   if(id==='body')await editParagraph(page.locator('[data-letter-body] > p').first());
+   else await paragraphNear(page,id);
    expect(await page.evaluate(()=>clinical.editor.state.selection.$from.parent.type.name)).toBe('paragraph');
    const marker=language==='th'?`ข้อความก่อน ${id}`:`BEFORE ${id}`;
    await page.keyboard.insertText(marker);await page.keyboard.press('Enter');await page.keyboard.press('Enter');await page.keyboard.insertText(`SECOND ${id}`);await page.keyboard.press('Shift+Enter');await page.keyboard.insertText(`THIRD ${id}`);
-   if(id!=='body'){const after=point.locator('xpath=following-sibling::*[1]');await expect(after).toHaveAttribute('data-paragraph-prompt','');await editParagraph(after);await page.keyboard.insertText(`AFTER ${id}`);}
+   if(id!=='body'){await paragraphNear(page,id,true);await page.keyboard.insertText(`AFTER ${id}`);}
    const pdf=await content(page),exported=flatten(pdf);expect(exported).toContain(marker);expect(exported).toContain(`SECOND ${id}\nTHIRD ${id}`);if(id!=='body')expect(exported).toContain(`AFTER ${id}`);
   }
-  const pdf=await content(page);expect(JSON.stringify(pdf).match(/\\u00a0| /gi)?.length).toBe(targets.length+(template==='referral'?3:template==='freeform'?2:0));expect(JSON.stringify(pdf)).not.toMatch(/Click to add a paragraph|คลิกเพื่อเพิ่มย่อหน้า|prosePlaceholder/);
+  const pdf=await content(page);expect(JSON.stringify(pdf).match(/\\u00a0| /gi)?.length).toBe(targets.length+(template==='referral'?1:0));expect(JSON.stringify(pdf)).not.toMatch(/Click to add a paragraph|คลิกเพื่อเพิ่มย่อหน้า|prosePlaceholder/);
   if(template==='freeform')expect(await page.evaluate(()=>clinical.payload().errors.some(error=>error.id==='document.body'))).toBe(false);
  });
  test(`edited optional wording and Enter within a label export: ${template}/${language}`,async({page})=>{
@@ -65,7 +80,7 @@ test('Insert Paragraph leaves the current field intact and supports Undo/Redo',a
 });
 for(const language of ['th','en'])test(`pasted prose retains blank lines, formatting and section restoration: ${language}`,async({page})=>{
  await open(page,'referral',language);await page.evaluate(()=>clinical.addSections(['hiv']));
- const point=page.locator('[data-insertion-point="medicine:art"]'),prompt=point.locator('xpath=following-sibling::*[1]');await expect(prompt).toHaveAttribute('data-paragraph-prompt','');await editParagraph(prompt);
+ await paragraphNear(page,'medicine:art',true);
  await page.evaluate(()=>{const event=new Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(event,'clipboardData',{value:{getData:type=>type==='text/plain'?'PASTED FIRST\n\nPASTED SECOND':''}});clinical.editor.view.dom.dispatchEvent(event);});
  expect(await text(page)).toContain('PASTED FIRST');expect(await text(page)).toContain('PASTED SECOND');expect(JSON.stringify(await content(page))).toContain(' ');
  await page.keyboard.press('ControlOrMeta+b');await page.keyboard.insertText(' BOLD PROSE');await page.keyboard.press('ControlOrMeta+b');
@@ -74,7 +89,7 @@ for(const language of ['th','en'])test(`pasted prose retains blank lines, format
 });
 for(const language of ['th','en'])test(`actual preview and downloaded PDFs retain manual text and its blank line: ${language}`,async({page})=>{
  await open(page,'referral',language);await page.evaluate(()=>{for(const [id,value]of Object.entries({'patient.name':'FICTIONAL PATIENT','doctor.en':'TEST DOCTOR','doctor.th':'นพ. ทดสอบ','doctor.license':'12345'}))clinical.setValue(id,value);clinical.addSections(['hiv']);});
- const before=page.locator('[data-insertion-point="clinical"]').locator('xpath=preceding-sibling::*[1]');await editParagraph(before);await page.keyboard.insertText('FIRSTPARAGRAPH');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await page.keyboard.insertText('SECONDPARAGRAPH');
+ await paragraphNear(page,'clinical');await page.keyboard.insertText('FIRSTPARAGRAPH');await page.keyboard.press('Enter');await page.keyboard.press('Enter');await page.keyboard.insertText('SECONDPARAGRAPH');
  await page.evaluate(()=>{const e=clinical.editor;let pos;e.state.doc.descendants((node,p)=>{if(node.type.name==='field'&&node.attrs.id==='hiv.napId')pos=p-1;});e.commands.setTextSelection(pos);e.view.focus();});await page.keyboard.insertText('MANUALEDIT');
  await page.evaluate(()=>{const generate=PdfGenerator.generateBlob;PdfGenerator.generateBlob=async payload=>{const blob=await generate(payload);window.previewBytes=[...new Uint8Array(await blob.arrayBuffer())];return blob;};});
  const state=await page.evaluate(()=>JSON.stringify(clinical.editor.getJSON()));await page.getByRole('button',{name:'PDF Preview',exact:true}).click();await expect(page.locator('.preview-frame')).toBeVisible();await page.getByRole('dialog').getByRole('button',{name:'Close',exact:true}).click();

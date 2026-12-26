@@ -45,7 +45,7 @@ export class PatientSession {
   }
  }
  merge(session){return {...session,values:{...session.values,...structuredClone(this.values)}};}
- remember(state,baseline){this.documents.set(sessionOf(state.doc).template,{state,baseline});}
+ remember(state,baseline){const {template,templateKey}=sessionOf(state.doc);this.documents.set(templateKey||template,{state,baseline});}
  dirty(state,baseline){return !state.doc.eq(baseline)||[...this.documents.values()].some(d=>!d.state.doc.eq(d.baseline));}
  clear(){this.values={};this.documents.clear();}
 }

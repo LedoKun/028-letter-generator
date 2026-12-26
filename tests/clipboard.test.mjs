@@ -13,7 +13,7 @@ const schema=new Schema({nodes:{
  insertionPoint:{group:'block',atom:true}
 }});
 test('clipboard removes hidden values, session data, prompts and editor-only characters',()=>{
- const text='ภาษาไทย; A / ≤ 20\u200D';
+ const text='ภาษา\u200Bไทย; A / ≤ 20\u200D';
  const paragraph=schema.node('paragraph',null,[schema.text('Name: '),schema.node('field',null,schema.text('\u200B'+text+'\uFEFF')),schema.node('hardBreak'),schema.text('Second line\uFFFC'),schema.node('phrase',{hidden:true},schema.text('HIDDEN RESULT'))]);
  const fragment=Fragment.fromArray([schema.node('sessionData',{values:{secret:'ARCHIVE VALUE'}}),paragraph,schema.node('paragraph',{prosePlaceholder:true}),schema.node('insertionPoint'),schema.node('paragraph',{prosePlaceholder:true,writingSpace:true})]);
  const original=new Slice(fragment,0,0),cleaned=cleanClipboardSlice(original);

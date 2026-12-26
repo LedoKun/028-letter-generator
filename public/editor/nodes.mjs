@@ -8,18 +8,25 @@ import { patchSession } from './session.mjs';
 import { pictureWidthPercent } from './pictures.mjs';
 import { availableBlocks } from './templates.mjs';
 import { closeHistory } from '@tiptap/pm/history';
+import { sanitizePastedHtml } from './commands.mjs';
 export function cleanClipboardSlice(slice){
- const clean=fragment=>{const children=[];fragment.forEach(node=>{
+ const clean=(fragment,field=false)=>{const children=[];fragment.forEach((node,_offset,index)=>{
   if(node.attrs.hidden||['sessionData','insertionPoint'].includes(node.type.name)||node.attrs.prosePlaceholder&&!node.attrs.writingSpace&&!node.content.size)return;
-  if(node.isText){const text=node.text.replace(/[\u200B\uFEFF\uFFFC]/g,'');if(text)children.push(node.withText(text));}
-  else{const content=clean(node.content);if(content.size||node.isLeaf||node.isTextblock)children.push(node.copy(content));}
+  if(node.isText){const text=(field&&index===0?node.text.replace(/^\u200B/,''):node.text).replace(/[\uFEFF\uFFFC]/g,'');if(text&&text!=='\u200B')children.push(node.withText(text));}
+  else{const content=clean(node.content,node.type.name==='field');if(content.size||node.isLeaf||node.isTextblock)children.push(node.copy(content));}
  });return Fragment.fromArray(children);};
  const content=clean(slice.content),limits=Slice.maxOpen(content,false);
  return new Slice(content,Math.min(slice.openStart,limits.openStart),Math.min(slice.openEnd,limits.openEnd));
 }
 import { canSplit } from '@tiptap/pm/transform';
-export const SessionData=Node.create({name:'sessionData',atom:true,selectable:false,addAttributes(){return {template:{default:'referral'},language:{default:'th'},values:{default:{}},archives:{default:{}},fieldArchives:{default:{}},omitted:{default:[]},activeSections:{default:[]},availableFields:{default:[]},converted:{default:[]}};},renderHTML(){return ['span',{hidden:true,contenteditable:'false','data-session':''}];}});
-export const TemplateText=Mark.create({name:'templateText',inclusive:false,addAttributes(){return {th:{default:''},en:{default:''},summaryTh:{default:null},summaryEn:{default:null},historyTh:{default:null},historyEn:{default:null},examTh:{default:null},doctorId:{default:null},withoutTitleEn:{default:null},dateId:{default:null},partialTh:{default:null},partialEn:{default:null},countId:{default:null},singularEn:{default:null}};},renderHTML(){return ['span',{},0];}});
+export const SessionData=Node.create({name:'sessionData',atom:true,selectable:false,addAttributes(){return {template:{default:'referral'},templateKey:{default:null},language:{default:'th'},values:{default:{}},archives:{default:{}},fieldArchives:{default:{}},omitted:{default:[]},activeSections:{default:[]},availableFields:{default:[]},converted:{default:[]}};},renderHTML(){return ['span',{hidden:true,contenteditable:'false','data-session':''}];}});
+export const TemplateText=Mark.create({name:'templateText',inclusive:false,addAttributes(){return {th:{default:''},en:{default:''},summaryTh:{default:null},summaryEn:{default:null},historyTh:{default:null},historyEn:{default:null},examTh:{default:null},doctorId:{default:null},withoutTitleEn:{default:null},dateId:{default:null},partialTh:{default:null},partialEn:{default:null},countId:{default:null},singularEn:{default:null},idTypeSource:{default:null}};},renderHTML(){return ['span',{},0];}});
+export const LocalizedSuffix=Node.create({
+ name:'localizedSuffix',group:'inline',inline:true,atom:true,
+ addAttributes(){return {th:{default:''},en:{default:''},value:{default:''}};},
+ renderHTML({node}){return ['span',node.attrs.value?{}:{hidden:true},node.attrs.value];},
+ renderText({node}){return node.attrs.value;},
+});
 export const Field=Node.create({
  name:'field',isolating:true,group:'inline',inline:true,content:'(text | hardBreak)*',selectable:false,
  addAttributes(){return {id:{default:''},occurrence:{default:''},hidden:{default:false},status:{default:''},error:{default:''},required:{default:false},languageBound:{default:false}};},
@@ -116,11 +123,13 @@ export function updateSession(editor,fn,meta={}) {
  for(const [k,v]of Object.entries(meta))tr.setMeta(k,v);
  editor.view.dispatch(tr);
 }
+const compositionFlushers=new WeakMap();
 export function commitField(editor,entry=activeField(editor)) {
  if(!entry)return;
+ if(!editor.view.composing)compositionFlushers.get(editor)?.();
  const id=entry.node.attrs.id;
  if(!sessionOf(editor.state.doc).values[id]?.editing)return;
- updateSession(editor,s=>{const value=s.values[id];if(value?.editing)s.values[id]={...value,value:normalise(id,value.value,s.language),editing:false};return s;});
+ updateSession(editor,s=>{const value=s.values[id];if(value?.editing)s.values[id]={...value,value:normalise(id,value.value,s.language,s),editing:false};return s;});
 }
 export function moveField(editor,back=false,origin=null) {
  if(editor.view.composing)return false;const point=document.activeElement?.closest?.('[data-insertion-point]'),field=activeField(editor);
@@ -151,24 +160,33 @@ export const FieldBehaviour=Extension.create({
   },
  };},
  addProseMirrorPlugins(){
-  const editor=this.editor;let previousField=null;
+  const editor=this.editor;let previousField=null,compositionBefore=null;
+  const flushComposition=()=>{if(compositionBefore&&!editor.isDestroyed&&!editor.view.composing)updateSession(editor,s=>s,{force:true,addToHistory:false});};
+  compositionFlushers.set(editor,flushComposition);
   return [new Plugin({
    filterTransaction(tr){const next=tr.doc.firstChild,previous=editor.state.doc.firstChild;return next?.type.name==='sessionData'&&(tr.getMeta('reset')||next.attrs.template===previous.attrs.template)&&(JSON.stringify(next.attrs)===JSON.stringify(previous.attrs)||tr.getMeta('sessionUpdate')||tr.getMeta('fieldSync')||tr.getMeta('history$')||tr.getMeta('reset'));},
    props:{
     transformCopied:cleanClipboardSlice,
-    clipboardTextSerializer:slice=>slice.content.textBetween(0,slice.content.size,'\n\n',node=>node.type.name==='hardBreak'?'\n':node.type.name==='picture'?node.attrs.caption||'':''),
+    transformPastedHTML:html=>sanitizePastedHtml(html),
+    clipboardTextParser(text,$context){
+     const {schema}=$context.doc.type;
+     return Slice.maxOpen(Fragment.fromArray(text.split(/\r\n?|\n/).map(line=>schema.nodes.paragraph.create(null,line?schema.text(line):null))));
+    },
+    clipboardTextSerializer:slice=>slice.content.textBetween(0,slice.content.size,'\n\n',node=>node.type.name==='hardBreak'?'\n':node.type.name==='picture'?node.attrs.caption||'':node.type.name==='localizedSuffix'?node.attrs.value:''),
     decorations(state){const {$from}=state.selection;return $from.parent.type.name==='paragraph'&&$from.parent.attrs.prosePlaceholder?DecorationSet.create(state.doc,[Decoration.node($from.before(),$from.after(),{class:'is-active-prose'})]):DecorationSet.empty;},
     handleTextInput(view,from,to,text){if(text!=='/'||view.composing||from!==to||view.state.selection.$from.parent.type.name!=='paragraph'||view.state.selection.$from.parent.content.size)return false;document.dispatchEvent(new CustomEvent('insertmenu'));return true;},
     handleClickOn(view,pos,node,nodePos,event,direct){if(direct&&node.type.name==='field'&&!node.attrs.hidden){focusField(editor,{node,pos:nodePos});return true;}return false;},
     handlePaste(view,event){
-     const text=event.clipboardData?.getData('text/plain');if(!text){event.preventDefault();return true;}
      const field=activeField(editor);
-     if(field&&definition(field.node.attrs.id)?.maxLength){
-      const {from,to}=view.state.selection,start=field.pos+1,current=field.node.textContent.replace(/\u200B/g,''),raw=current.slice(0,from-start)+text+current.slice(to-start),formatted=formatFieldInput(field.node.attrs.id,raw);
-      if(!inputFitsField(field.node.attrs.id,raw)||!inputFitsField(field.node.attrs.id,formatted)){document.dispatchEvent(new CustomEvent('fieldinputlimit',{detail:{id:field.node.attrs.id}}));return true;}
+     if(!field)return false;
+     const text=event.clipboardData?.getData('text/plain');if(!text){event.preventDefault();return true;}
+     const session=sessionOf(view.state.doc);
+     const id=field.node.attrs.id;
+     if(definition(id)?.maxLength||id==='patient.identificationNumber'&&session.values['patient.identificationType']?.value==='thaiNationalId'){
+      const {from,to}=view.state.selection,start=field.pos+1,current=field.node.textContent.replace(/\u200B/g,''),raw=current.slice(0,from-start)+text+current.slice(to-start),formatted=formatFieldInput(field.node.attrs.id,raw,sessionOf(view.state.doc));
+      if(!inputFitsField(id,raw,session)||!inputFitsField(id,formatted,session)){document.dispatchEvent(new CustomEvent('fieldinputlimit',{detail:{id}}));return true;}
       view.dispatch(view.state.tr.replaceWith(start,start+field.node.content.size,formatted?view.state.schema.text(formatted,field.node.firstChild?.marks||[]):[]));
-     }else if(field){const content=text.split(/\r?\n/).flatMap((line,i)=>[...(i?[view.state.schema.nodes.hardBreak.create()]:[]),...(line?[view.state.schema.text(line)]:[])]);view.dispatch(view.state.tr.replaceWith(view.state.selection.from,view.state.selection.to,content));}
-     else editor.commands.insertContent(text.split(/\r?\n/).map(line=>({type:'paragraph',content:line?[{type:'text',text:line}]:[]})));
+     }else{const content=text.split(/\r?\n/).flatMap((line,i)=>[...(i?[view.state.schema.nodes.hardBreak.create()]:[]),...(line?[view.state.schema.text(line)]:[])]);view.dispatch(view.state.tr.replaceWith(view.state.selection.from,view.state.selection.to,content));}
      return true;
     },
     handleDrop(view,event){
@@ -177,14 +195,18 @@ export const FieldBehaviour=Extension.create({
      if(text&&position!==undefined)editor.commands.insertContentAt(position,text.split(/\r?\n/).map(line=>({type:'paragraph',content:line?[{type:'text',text:line}]:[]})));
      return true;
     },
-    handleDOMEvents:{mousedown(view,event){
+    handleDOMEvents:{compositionend(){
+     queueMicrotask(flushComposition);
+     setTimeout(flushComposition,30);
+     return false;
+    },mousedown(view,event){
      const paragraph=event.target.closest?.('.tiptap p');
      if(event.button!==0||event.shiftKey||!paragraph||paragraph.childNodes.length!==1||!paragraph.firstChild.matches?.('br.ProseMirror-trailingBreak'))return false;
      event.preventDefault();view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc,view.posAtDOM(paragraph,0))));view.focus();return true;
     },beforeinput(view,event){const f=activeField(editor);if(!f||event.isComposing||view.composing)return false;const {from,to}=view.state.selection;if(event.inputType==='insertText'&&event.data!==null){
  event.preventDefault();if(definition(f.node.attrs.id)?.readonly)return true;
- const start=f.pos+1,current=f.node.textContent.replace(/\u200B/g,''),left=Math.min(from-start,current.length),right=Math.min(to-start,current.length),raw=current.slice(0,left)+event.data+current.slice(right),formatted=formatFieldInput(f.node.attrs.id,raw);
- if(!inputFitsField(f.node.attrs.id,raw)||!inputFitsField(f.node.attrs.id,formatted))return true;
+ const start=f.pos+1,current=f.node.textContent.replace(/\u200B/g,''),left=Math.min(from-start,current.length),right=Math.min(to-start,current.length),raw=current.slice(0,left)+event.data+current.slice(right),formatted=formatFieldInput(f.node.attrs.id,raw,sessionOf(view.state.doc));
+ if(!inputFitsField(f.node.attrs.id,raw,sessionOf(view.state.doc))||!inputFitsField(f.node.attrs.id,formatted,sessionOf(view.state.doc)))return true;
  if(formatted===raw)view.dispatch(view.state.tr.insertText(event.data,from,to));
  else {const digitCount=raw.slice(0,left+event.data.length).replace(/\D/g,'').length;let caret=0,count=0;while(caret<formatted.length&&count<digitCount){if(/\d/.test(formatted[caret]))count++;caret++;}while(/[-/]/.test(formatted[caret]||' '))caret++;const tr=view.state.tr.replaceWith(start,start+f.node.content.size,view.state.schema.text(formatted,f.node.firstChild?.marks||[]));tr.setSelection(TextSelection.create(tr.doc,start+caret));view.dispatch(tr);}
  return true;
@@ -192,8 +214,10 @@ export const FieldBehaviour=Extension.create({
    },
    appendTransaction(transactions,oldState,newState){
     if(!transactions.some(t=>t.docChanged||t.getMeta('force'))||transactions.every(t=>t.getMeta('fieldSync')))return null;
+    if(editor.view.composing){compositionBefore??=oldState.doc;return null;}
+    const before=compositionBefore||oldState.doc;compositionBefore=null;
     let session=structuredClone(sessionOf(newState.doc));const oldFields=new Map();
-    oldState.doc.descendants(node=>{if(node.type.name==='field'){oldFields.set(node.attrs.occurrence,node);return false;}});
+    before.descendants(node=>{if(node.type.name==='field'){oldFields.set(node.attrs.occurrence,node);return false;}});
     newState.doc.descendants(node=>{
      if(node.type.name!=='field')return;
      const old=oldFields.get(node.attrs.occurrence),text=node.textBetween(0,node.content.size,'\n','\n').replace(/\u200B/g,'');
@@ -224,7 +248,8 @@ export const FieldBehaviour=Extension.create({
       const hidden=node.attrs.kind!=='medicine'&&!availableBlocks(session,node.attrs).length;
       if(hidden!==node.attrs.hidden)edits.push({pos,node,attrs:{...node.attrs,hidden}});
      }
-     if(node.isText){const m=node.marks.find(mark=>mark.type.name==='templateText');if(m){const text=templateProse(node.text,m.attrs,session)||'\u200B';if(text!==node.text)edits.push({pos,node,replace:text});}}
+     if(node.type.name==='localizedSuffix'&&node.attrs.value!==node.attrs[session.language])edits.push({pos,node,attrs:{...node.attrs,value:node.attrs[session.language]}});
+     if(node.isText){const m=node.marks.find(mark=>mark.type.name==='templateText');if(m){const text=templateProse(node.text,m.attrs,session);if(text!==node.text)edits.push({pos,node,replace:text});}}
     });
     for(const edit of edits.sort((a,b)=>b.pos-a.pos)) {
      const {node,pos}=edit;
@@ -232,7 +257,7 @@ export const FieldBehaviour=Extension.create({
      if(JSON.stringify(edit.attrs)!==JSON.stringify(node.attrs))tr.setNodeMarkup(pos,undefined,edit.attrs,node.marks);
      if(edit.text!==undefined&&edit.text!==node.textBetween(0,node.content.size,'\n','\n').replace(/\u200B/g,'')) {
       const marks=node.firstChild?.marks||[];
-      const content=(edit.text||'\u200B').split('\n').flatMap((line,i)=>[...(i?[newState.schema.nodes.hardBreak.create()]:[]),...(line?[newState.schema.text(line,marks)]:[])]);
+      const content=edit.text.split('\n').flatMap((line,i)=>[...(i?[newState.schema.nodes.hardBreak.create()]:[]),...(line?[newState.schema.text(line,marks)]:[])]);
       tr.replaceWith(pos+1,pos+node.nodeSize-1,content);
      }
     }

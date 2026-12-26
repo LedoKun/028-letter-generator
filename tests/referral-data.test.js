@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const ReferralData = require('../public/referral/referral-data.js');
+const ReferralData = require('./fixtures/legacy-referral-data.cjs');
 
 function field(value = '', checked = false) {
     return { value, checked };

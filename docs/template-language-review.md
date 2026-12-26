@@ -26,7 +26,7 @@ Examples retained from the original source include:
 
 At the user's latest request, Thai referrals label the reported value **ART adherence** (without “of”). English retains **The patient reported ART adherence of**. This also applies to the production compatibility generator; original GitHub fixtures and legacy PDF references remain unchanged.
 
-CD4 retains the requested exception: **CD4 at first visit**, **CD4 percentage at first visit**, **Date of CD4 test at first visit**, and their specified Thai counterparts. Legacy `initialCD4`, percentage/date mappings and free-text qualifiers remain supported. The first-visit value is not reclassified as the latest CD4. Partial dates use “in” / “เมื่อ” without inventing a day.
+The current terminology is **First documented CD4 at our clinic** and **ผล CD4 ครั้งแรกตามบันทึกของศูนย์ฯ**. It describes the earliest clinic record. The legacy field mappings remain available. A separately dated percentage keeps its own date. TPT and other partial dates retain their original precision.
 
 Inserting Retroviral Infection always includes the original medication-continuity bullet:
 
@@ -84,3 +84,23 @@ The user requested current TB treatment, positive serum cryptococcal antigen (Cr
 Sputum smear/culture follow-up is separate from diagnostic Xpert/LPA results, matching the terminology and distinction in [WHO’s treatment-response guidance](https://tbksp.who.int/en/node/3026) and its [drug-susceptibility testing manual](https://www.who.int/publications/i/item/9789241514842). The user confirmed that the single CrAg date means the positive blood test date. A positive screening finding retains its own label, consistent with [WHO’s cryptococcal-disease guidance](https://www.who.int/publications/i/item/9789240052178). CMVR remains explicitly suspected, with examination date and fundus camera findings; [NIH’s CMV guidance](https://clinicalinfo.hiv.gov/en/guidelines/hiv-clinical-guidelines-adult-and-adolescent-opportunistic-infections/cytomegalovirus) describes diagnosis by an experienced ophthalmologist’s examination.
 
 The English injection-row prefix is now “Benzathine penicillin G dose [number] on”. The containing “Injection schedule” heading and date calculation remain, without an assertion that an injection was administered. The three new clinical entries are selectable in referral and free-form letters and support normal editing, archival restoration, language switching and export.
+
+
+## Recovery wording decisions
+
+| Area | Earlier wording | Current wording | Reason and meaning |
+| --- | --- | --- | --- |
+| Referral CD4, Thai | ผล CD4 เมื่อมารับบริการครั้งแรก | ผล CD4 ครั้งแรกตามบันทึกของศูนย์ฯ | The field describes the earliest documented observation. |
+| Referral CD4, English | CD4 at first visit | First documented CD4 at our clinic | The encounter date need not be a first visit. |
+| Identification, Thai | เลขประจำตัวประชาชน / เลขที่เอกสารประจำตัว | เลขที่เอกสารแสดงตนที่บันทึกไว้ในระบบ | Owner-approved generic wording covering National ID, passport, work permit or other legal identifiers. |
+| Referral opening, Thai | ขอส่งตัวผู้ป่วยรายนี้เพื่อ รับการรักษาต่อ | ขอส่งตัวผู้ป่วยรายนี้เพื่อรับการรักษาต่อเนื่อง | Owner-approved natural Thai referral opening without an extra space after เพื่อ. |
+| Referral opening, English | am writing to refer the patient detailed below for continued care. Details are provided below. | would like to refer this patient for continued medical care. | Owner-approved British English wording removing redundant references to information "below". |
+| Identification, English | National ID | Identification No. | Preserves the reported identifier and permits an explicit type. |
+| English referral addressee | To: To Whom It May Concern | To Whom It May Concern: | Removes duplicated address wording. |
+| Thai medical examination | Introduction ended with ได้ตรวจร่างกาย before the patient details | The introduction certifies the stated information. The dated examination statement follows the patient details. | The examination remains explicit when the relevant section is included. |
+| English medical certification | hereby certify the medical information for the patient detailed below | certify the following clinical information for the patient named below | Keeps the same scope in concise British English. |
+| Thai travel certificate | หนังสือรับรองฉบับนี้ขอรับรองว่า | ขอรับรองว่า | Removes repeated certificate wording and preserves the statement of clinical care and personal medication carriage. |
+
+The terminology check used the Thai national guideline’s sections on CD4 and HIV viral load and its established ART usage. Treatment rules and regimen catalogues remain governed by the approved clinical inputs. [Thailand National Guidelines on HIV/AIDS Treatment and Prevention 2021/2022](https://www.thaiaidssociety.org/wp-content/uploads/2023/03/HIV-AIDS-Guideline-2564_2565_ED2.pdf)
+
+The synthetic document set covers four document types in both languages at two content levels. The engineering review checked extracted text and rasterised pages. Formal clinical and native-language approval remains pending.

@@ -12,6 +12,10 @@ function lines(view) {
   if(node.type.name==='pageBreak'){records.push({pos,top:(view.nodeDOM(pos).getBoundingClientRect().top-origin)/scale,manual:true});return false;}
   if(node.type.name==='clinicalGroup'&&node.attrs.id==='signature'){const r=view.nodeDOM(pos).getBoundingClientRect();let manual=false;node.descendants(child=>{if(child.type.name==='pageBreak')manual=true;});if(!manual&&r.height/scale<=PAGE.height-PAGE.top-PAGE.bottom){records.push({pos,top:(r.top-origin)/scale,bottom:(r.bottom-origin)/scale});return false;}}
   if(node.type.name==='picture'){const r=view.nodeDOM(pos).getBoundingClientRect();records.push({pos,top:(r.top-origin)/scale,bottom:(r.bottom-origin)/scale});return false;}
+  if(node.type.name==='tableRow'){
+   const r=view.nodeDOM(pos)?.getBoundingClientRect();
+   if(r&&r.height/scale<=PAGE.height-PAGE.top-PAGE.bottom){records.push({pos,top:(r.top-origin)/scale,bottom:(r.bottom-origin)/scale});return false;}
+  }
   if(!node.isTextblock)return;
   const dom=view.nodeDOM(pos);if(!dom?.getClientRects().length)return false;
   let lastTop=-Infinity;const $pos=view.state.doc.resolve(pos),listStart=['listItem','medicationRow'].includes($pos.parent.type.name)&&$pos.index()===0?$pos.before($pos.depth):null;
@@ -23,7 +27,27 @@ function lines(view) {
   let n;const range=document.createRange();
   while(n=walker.nextNode()) {
    if(n.nodeType===1){add(view.posAtDOM(n,0)-1,n.getBoundingClientRect());continue;}
-   for(const part of graphemes.segment(n.data)) {range.setStart(n,part.index);range.setEnd(n,part.index+part.segment.length);add(view.posAtDOM(n,part.index),range.getBoundingClientRect());}
+   const boundaries=Array.from(graphemes.segment(n.data),({index})=>index);
+   const length=boundaries.length;
+   const measure=index=>{
+    range.setStart(n,boundaries[index]);
+    range.setEnd(n,boundaries[index+1]??n.length);
+    return range.getBoundingClientRect();
+   };
+   for(let i=0;i<length;){
+    const rect=measure(i);
+    add(view.posAtDOM(n,boundaries[i]),rect);
+    if(!rect.width||!rect.height){i++;continue;}
+    if(i===length-1||measure(length-1).top-rect.top<=4*scale)break;
+    // Text in a single DOM run advances down the page one line at a time.
+    let low=i+1,high=length-1;
+    while(low<high){
+     const middle=Math.floor((low+high)/2);
+     if(measure(middle).top-rect.top>4*scale)high=middle;
+     else low=middle+1;
+    }
+    i=low;
+   }
   }
   if(!Number.isFinite(lastTop)) {const r=(dom.querySelector(':scope > br.ProseMirror-trailingBreak')||dom).getBoundingClientRect();records.push({pos:pos+1,top:(r.top-origin)/scale,bottom:(r.bottom-origin)/scale});}
   return false;
@@ -36,8 +60,8 @@ function decorations(doc,breaks) {
  },{side:-1,key:`${pos}:${height}`})));
 }
 export const Pagination=Extension.create({
- name:'clinicalPagination',addOptions(){return {onLayout:()=>{}};},
- addProseMirrorPlugins(){const onLayout=this.options.onLayout;
+ name:'clinicalPagination',addOptions(){return {onLayout:()=>{},continuous:()=>false};},
+ addProseMirrorPlugins(){const {onLayout,continuous}=this.options;
  return [new Plugin({key,
   state:{init:()=>DecorationSet.empty,apply:(tr,value)=>tr.getMeta(key)??value.map(tr.mapping,tr.doc)},
   props:{decorations:state=>key.getState(state)},
@@ -46,6 +70,7 @@ export const Pagination=Extension.create({
    const paginate=()=>{
     if(dead)return;if(view.composing){frame=requestAnimationFrame(paginate);return;}
     apply(new Map());
+    if(continuous()){onLayout({pages:1,stable:true});return;}
     const breaks=new Map();let offset=0,page=0;
     for(const line of lines(view)) {
      const top=line.top+offset,bottom=(line.bottom??line.top)+offset,end=page*(PAGE.height+PAGE.gap)+PAGE.height-PAGE.bottom;
@@ -59,6 +84,7 @@ export const Pagination=Extension.create({
     let attempts=0;
     const refine=()=>{
      if(dead)return;
+     if(view.composing){frame=requestAnimationFrame(refine);return;}
      let changed=false,lastBottom=PAGE.top;
      for(const line of lines(view)) {
       if(line.manual){lastBottom=Math.max(lastBottom,line.top);continue;}lastBottom=Math.max(lastBottom,line.bottom);

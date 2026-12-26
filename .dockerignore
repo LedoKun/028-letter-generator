@@ -1,6 +1,11 @@
-.git
-node_modules
-dist
-docs
-test-results
-playwright-report
+**
+!package.json
+!package-lock.json
+!public/
+!public/**
+!scripts/
+!scripts/build-static.mjs
+!scripts/start-caddy.sh
+!tailwind.css
+!vite.config.mjs
+!Caddyfile

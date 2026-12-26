@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test';
-import {openInsert,insertMenu} from './insert-helpers.mjs';
+import {openInsert,insertAction,insertMenu} from './insert-helpers.mjs';
 const routes={referral:'referral',medical:'medical-certificate',medication:'certificate-medication-letter',freeform:'free-form-letter'};
 async function open(page,template='referral',language='en'){
  await page.clock.install({time:new Date('2026-10-10T03:00:00Z')});await page.addInitScript(language=>localStorage.setItem('documentLanguage',language),language);await page.goto('/'+routes[template]+'/');await expect(page.locator('.tiptap')).toBeFocused();
@@ -7,7 +7,7 @@ async function open(page,template='referral',language='en'){
 }
 const field=(page,id)=>page.locator(`.tiptap [data-field-id="${id}"]`).filter({visible:true}).first();
 const state=page=>page.evaluate(()=>JSON.stringify(clinical.editor.getJSON()));
-async function prose(page){await page.evaluate(()=>{const editor=clinical.editor;let position;editor.state.doc.descendants((node,pos)=>{if(position===undefined&&node.type.name==='paragraph'&&node.attrs.prosePlaceholder)position=pos;});editor.commands.setTextSelection(position+1);editor.view.focus();});}
+async function prose(page){await insertAction(page,'paragraph');}
 const pdfText=page=>page.evaluate(()=>{const flatten=x=>Array.isArray(x)?x.map(flatten).join(''):!x||typeof x!=='object'?'':(typeof x.text==='string'?x.text:flatten(x.text))+flatten(x.stack)+flatten(x.ul)+flatten(x.ol);return flatten(clinical.payload().payload.content);});
 
 for(const language of ['th','en']){
@@ -19,7 +19,7 @@ for(const language of ['th','en']){
   await open(page,'referral',language);await field(page,'patient.passport').click();await page.keyboard.press('Tab');await page.keyboard.press('/');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await expect(page.locator('[data-section-id="hiv"]')).toHaveCount(1);expect(await page.evaluate(()=>clinical.editor.state.selection.$from.parent.attrs.id)).toBe('hiv.napId');await page.keyboard.press('Escape');await openInsert(page,'clinical');await page.keyboard.type('Treated HCV');await page.keyboard.press('Enter');expect(await page.evaluate(()=>clinical.editor.state.selection.$from.parent.attrs.id)).toBe('hcv.regimen');
  });
  test(`slash in fields and pasted prose stays literal: ${language}`,async({page})=>{
-  await open(page,'referral',language);await field(page,'patient.name').click();await page.keyboard.type('ANY TEXT/');await expect(insertMenu(page)).toHaveCount(0);await expect(field(page,'patient.name').locator('.field-content')).toHaveText('ANY TEXT/');await prose(page);await page.evaluate(()=>{const event=new Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(event,'clipboardData',{value:{getData:()=>'/'}});clinical.editor.view.dom.dispatchEvent(event);});await expect(insertMenu(page)).toHaveCount(0);expect(await pdfText(page)).toContain('/');
+  await open(page,'referral',language);await field(page,'patient.name').click();await page.keyboard.type('ANY TEXT/');await expect(insertMenu(page)).toHaveCount(0);await expect(field(page,'patient.name').locator('.field-content')).toHaveText('ANY TEXT/');await prose(page);await page.evaluate(()=>{const event=new Event('paste',{bubbles:true,cancelable:true});Object.defineProperty(event,'clipboardData',{value:{getData:()=>'/'}});clinical.editor.view.dom.dispatchEvent(event);});await expect(insertMenu(page)).toHaveCount(0);expect(await page.evaluate(()=>clinical.editor.state.selection.$from.parent.textContent)).toBe('/');
  });
 }
 

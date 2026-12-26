@@ -65,10 +65,10 @@ test('month/year fields keep their precision, hint and six-digit limit',async({p
  await open(page);await page.evaluate(()=>clinical.addSections(['tptCompleted']));await page.keyboard.press('Tab');await field(page,'tpt.completed.start').click();await expect(field(page,'tpt.completed.start')).toHaveAttribute('title',/MM\/YYYY.*CE\/BE/);
  await page.keyboard.type('0920229');await expect(field(page,'tpt.completed.start').locator('.field-content')).toHaveText('09/2022');await page.keyboard.press('Tab');expect((await values(page))['tpt.completed.start'].value).toBe('2022-09');
 });
-test('National ID has a format hint and typing/pasting cannot exceed its limit',async({page})=>{
- await open(page);await field(page,'patient.nationalId').click();await expect(field(page,'patient.nationalId')).toHaveAttribute('title',/1-2345-67890-12-3.*13 digits/);await expect(field(page,'patient.nationalId')).toHaveAttribute('data-max-length','17');
- await page.keyboard.type('1234567890123456');await expect(field(page,'patient.nationalId').locator('.field-content')).toHaveText('1-2345-67890-12-3');await page.keyboard.press('Tab');await field(page,'patient.nationalId').click();await paste(page,'12345678901234');
- expect((await values(page))['patient.nationalId'].value).toBe('1-2345-67890-12-3');await expect(page.locator('.validation-banner')).toContainText('existing value was kept');
+test('Explicit Thai National ID enables its format hint and entry limit',async({page})=>{
+ await open(page);await field(page,'patient.identificationNumber').click();await page.getByLabel('Identification type').selectOption('thaiNationalId');await expect(page.getByText('Thai National ID uses 13 digits.',{exact:false})).toBeVisible();await field(page,'patient.identificationNumber').click();
+ await page.keyboard.type('1234567890123456');await expect(field(page,'patient.identificationNumber').locator('.field-content')).toHaveText('1-2345-67890-12-3');await page.keyboard.press('Tab');await field(page,'patient.identificationNumber').click();await paste(page,'12345678901234');
+ expect((await values(page))['patient.identificationNumber'].value).toBe('1-2345-67890-12-3');await expect(page.locator('.validation-banner')).toContainText('existing value was kept');
 });
 test('last field tabs to Preview, then to the date without opening a PDF',async({page})=>{
  await open(page);await field(page,'doctor.license').click();await page.locator('.tiptap [data-field-id="doctor.license"]').last().click();const before=await values(page);

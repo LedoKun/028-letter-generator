@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 
 global.window = {};
 require('../public/shared/pdf-generator.js');
-require('../public/shared/pdf-templates.js');
+require('./fixtures/legacy-compat-pdf-templates.cjs');
 
 const buildReferral = global.window.PdfTemplates.buildReferral;
 

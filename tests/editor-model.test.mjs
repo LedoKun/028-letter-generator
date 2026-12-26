@@ -40,7 +40,7 @@ function appendMedicine(doc,sectionId,row){walk(section(doc,sectionId),parent=>{
 function section(doc,id){let found;walk(doc,node=>{if(node.type==='clinicalSection'&&node.attrs.id===id)found=node;});return found;}
 test('referral purpose retains acronym casing and the clinic uses its official name',()=>{
  const option=FIELDS['referral.purposes'].options.find(option=>option.value==='hivCareTreatment');assert.equal(option.labels[1],'HIV care and treatment');
- const doc=make('referral','en',{'referral.purposes':['hivCareTreatment']});const text=output(doc);assert.match(text,/Referral Letter/);assert.match(text,/for HIV care and treatment/);assert.match(text,/Please contact Public Health Center 28 Krung Thon Buri, should you require any further information\./);
+ const doc=make('referral','en',{'referral.purposes':['hivCareTreatment']});const text=output(doc);assert.match(text,/Referral Letter/);assert.match(text,/for HIV care and treatment/);assert.match(text,/Please contact Public Health Center 28 Krung Thon Buri should you require any further information\./);
  for(const template of Object.keys(TEMPLATE_NAMES))assert.doesNotMatch(output(make(template,'en',{},template==='medical'?['examination','attendance']:[])),/Public Health Centre|Public Health Center 28,/);
 });
 for(const template of Object.keys(TEMPLATE_NAMES))for(const language of ['th','en'])test(`one blank line follows the title in the editor and PDF: ${template}/${language}`,()=>{
@@ -78,12 +78,12 @@ for(const [regimen,days]of [['Doxycycline2Weeks','14'],['Doxycycline28Days','28'
 });
 test('inclusive leave days reject reversed ranges',()=>{assert.equal(inclusiveDays('10/10/2026','12/10/2569'),3);assert.equal(inclusiveDays('10/10/2026','09/10/2026'),null);assert.equal(inclusiveDays('10/2026','12/10/2026'),null);const doc=make('medical','en',{'leave.start':'10/10/2026','leave.end':'09/10/2026'},['leave']);assert.ok(validateDocument(doc).some(e=>e.id==='leave.end'));assert.doesNotMatch(output(doc),/N\/A/);});
 test('referral defaults contain latest laboratory results and no disease, admission or financial request',()=>{const doc=make();let ids=[];walk(doc,n=>{if(n.type==='clinicalSection')ids.push(n.attrs.id);});assert.deepEqual(ids,['lab']);assert.match(output(doc),/Latest laboratory results/);assert.doesNotMatch(output(doc),/HIV|Syphilis|HBV|HCV|Mpox|TB|attached|summaris|financial assistance|No history/i);});
-for(const [id,pattern]of [['patient.passport',/Passport/],['patient.nationalId',/National ID/]])test(`empty optional identity unit omitted: ${id}`,()=>{let doc=make();assert.doesNotMatch(output(doc),pattern);doc=make('referral','en',{[id]:id==='patient.nationalId'?'1234567890123':'AB1234'});assert.match(output(doc),pattern);sessionOf(doc).omitted.push(id);assert.doesNotMatch(output(doc),pattern);assert.ok(!visibleFields(doc).includes(id));sessionOf(doc).omitted=[];assert.match(output(doc),pattern);});
-test('CD4 at first visit count, percentage and date omit cleanly',()=>{
+for(const [id,pattern]of [['patient.passport',/Passport/],['patient.identificationNumber',/Identification No\./]])test(`empty optional identity unit omitted: ${id}`,()=>{let doc=make();assert.doesNotMatch(output(doc),pattern);doc=make('referral','en',{[id]:id==='patient.identificationNumber'?'00-AB/123':'AB1234'});assert.match(output(doc),pattern);sessionOf(doc).omitted.push(id);assert.doesNotMatch(output(doc),pattern);assert.ok(!visibleFields(doc).includes(id));sessionOf(doc).omitted=[];assert.match(output(doc),pattern);});
+test('First documented CD4 at our clinic count, percentage and date omit cleanly',()=>{
  let doc=make('referral','en',{},['hiv']);assert.doesNotMatch(output(doc),/CD4|Latest HIV viral load|Medication supply|Other Medications|\(\)/);
- doc=make('referral','en',{'hiv.initialCD4':'325'},['hiv']);assert.match(output(doc),/CD4 at first visit: 325 cells\/mm³/);assert.doesNotMatch(output(doc),/\(%|measured on/);
- doc=make('referral','th',{'hiv.initialCD4':'325','hiv.initialCD4Percent':'18%','hiv.initialCD4Date':'10/01/2026','hiv.latestVL':'<20','hiv.latestVLDate':'09/10/2026'},['hiv']);assert.match(output(doc),/ผล CD4 เมื่อมารับบริการครั้งแรก 325 cells\/mm³ \(18%\) ตรวจเมื่อวันที่ 10\/01\/2569/);assert.match(output(doc),/<20 copies\/mL/);
- doc=make('referral','en',{'hiv.initialCD4Percent':'18'},['hiv']);assert.match(output(doc),/CD4 percentage at first visit: 18%/);
+ doc=make('referral','en',{'hiv.initialCD4':'325'},['hiv']);assert.match(output(doc),/First documented CD4 at our clinic: 325 cells\/mm³/);assert.doesNotMatch(output(doc),/\(%|measured on/);
+ doc=make('referral','th',{'hiv.initialCD4':'325','hiv.initialCD4Percent':'18%','hiv.initialCD4Date':'10/01/2026','hiv.latestVL':'<20','hiv.latestVLDate':'09/10/2026'},['hiv']);assert.match(output(doc),/ผล CD4 ครั้งแรกตามบันทึกของศูนย์ฯ 325 cells\/mm³ \(18%\) ตรวจเมื่อวันที่ 10\/01\/2569/);assert.match(output(doc),/<20 copies\/mL/);
+ doc=make('referral','en',{'hiv.initialCD4Percent':'18'},['hiv']);assert.match(output(doc),/First documented CD4 percentage at our clinic: 18%/);
 });
 for(const [values,expected,absent]of [[{'pickup.date':'09/10/2026','pickup.days':'60'},/last collected medication on 09\/10\/2026, with a 60-day supply/,/N\/A/],[{'pickup.date':'09/10/2026','pickup.days':''},/last collected medication on 09\/10\/2026\./,/-day supply/],[{'pickup.date':'','pickup.days':'60'},/A 60-day medication supply was provided/,/last collected medication/],[{'pickup.date':'','pickup.days':''},/Full name/,/last collected medication|medication supply was provided/]])test(`independent pick-up and supply: ${JSON.stringify(values)}`,()=>{const text=output(make('referral','en',values,['pickup']));assert.match(text,expected);assert.doesNotMatch(text,absent);assert.doesNotMatch(text,/adherence|never collected/);});
 test('all eleven original disease/history modules have real content and preserved field bindings',()=>{const disease=Object.values(SECTIONS).filter(s=>s.disease&&s.originalIds.length);assert.equal(disease.length,11);for(const section of disease){const node=buildSection(section.id,'en');const fields=[];walk(node,n=>{if(n.type==='field'){assert.ok(definition(n.attrs.id),n.attrs.id);fields.push(n.attrs.id);}});if(!['hbv','hcvActive','syphilisHistory'].includes(section.id))assert.ok(fields.length,section.id);assert.ok(section.originalIds[0]);}});
@@ -148,7 +148,7 @@ test('edited template labels survive empty fields and their enclosing guarded bu
  walk(doc,node=>{if(node.type==='phrase'&&node.attrs.guard?.includes('hiv.napId'))phrase=node;});
  phrase.content[0].text='Clinician-edited HIV identifier wording';
  assert.match(output(doc),/Clinician-edited HIV identifier wording/);
- assert.doesNotMatch(output(doc),/CD4 at first visit|The latest HIV VL/);
+ assert.doesNotMatch(output(doc),/First documented CD4 at our clinic|The latest HIV VL/);
 });
 test('formatting an untouched optional label does not make its empty phrase printable',()=>{
  const doc=make('referral','en');let phrase;
@@ -178,13 +178,13 @@ test('manual wording still respects explicit omission and inactive conditional b
  assert.doesNotMatch(output(doc),/MANUAL IDENTIFIER WORDING/);
  sessionOf(doc).omitted=[];phrase.attrs.condition=['equals','patient.name','ANOTHER PATIENT'];assert.doesNotMatch(output(doc),/MANUAL IDENTIFIER WORDING/);
 });
-for(const template of Object.keys(TEMPLATE_NAMES))test(`insertion prompts omit empty space while the writing area keeps three blank lines: ${template}`,()=>{
- const doc=make(template,'en');let prompts=0;
- walk(doc,parent=>{for(const [index,node]of (parent.content||[]).entries()){
-  if(node.attrs?.prosePlaceholder)prompts++;
-  if(node.type==='insertionPoint'){assert.equal(parent.content[index-1].attrs.prosePlaceholder,true);assert.equal(parent.content[index+1].attrs.prosePlaceholder,true);}
- }});
- assert.ok(prompts);assert.doesNotMatch(output(doc),/Click to add a paragraph/);assert.equal((output(doc).match(/\u00A0/g)||[]).length,['referral','freeform'].includes(template)?3:0);
+for(const template of Object.keys(TEMPLATE_NAMES))test(`insertion controls do not depend on hidden prompt paragraphs: ${template}`,()=>{
+ const doc=make(template,'en');
+ walk(doc,node=>assert.ok(!node.attrs?.prosePlaceholder));
+ assert.doesNotMatch(output(doc),/Click to add a paragraph/);
+ const before=(output(doc).match(/\u00A0/g)||[]).length;
+ doc.content.splice(3,0,{type:'paragraph',content:[]});
+ assert.equal((output(doc).match(/\u00A0/g)||[]).length,before+1);
 });
 test('manual page breaks, bulleted and numbered lists export as selectable PDF text',()=>{
  const doc=make();doc.content.splice(3,0,{type:'pageBreak'},...['bulletList','orderedList'].map(type=>({type,content:[{type:'listItem',content:[{type:'paragraph',content:[{type:'text',text:'List item'}]}]}]})));const pdf=toPdf(doc);assert.ok(pdf.some(n=>n.pageBreak==='before'));assert.ok(pdf.some(n=>n.ul));assert.ok(pdf.some(n=>n.ol));assert.match(pdfText(pdf),/List item/);
@@ -202,11 +202,11 @@ test('examination insertion defaults to today without adding an examination to t
  const corrected=make('medical','en',{'examination.date':'09/10/2026'},['examination']);assert.equal(valueOf(sessionOf(corrected),'examination.date'),'2026-10-09');
  const cleared=make('medical','en',{'examination.date':''},['examination']);assert.equal(valueOf(sessionOf(cleared),'examination.date'),'');assert.ok(validateDocument(cleared).some(error=>error.id==='examination.date'));
 });
-test('all first-visit CD4 labels use the required terminology and preserve legacy identifiers',()=>{
- assert.equal(legacyFieldMap.initialCD4,'hiv.initialCD4');assert.equal(FIELDS['hiv.initialCD4'].labels[1],'CD4 at first visit');assert.equal(FIELDS['hiv.initialCD4Percent'].labels[1],'CD4 percentage at first visit');assert.equal(FIELDS['hiv.initialCD4Date'].labels[1],'Date of CD4 test at first visit');const source=readFileSync(new URL('../public/editor/fields.mjs',import.meta.url),'utf8')+readFileSync(new URL('../public/editor/templates.mjs',import.meta.url),'utf8')+readFileSync(new URL('../public/shared/pdf-templates.js',import.meta.url),'utf8');assert.doesNotMatch(source,/Baseline CD4/);
+test('first documented CD4 labels use the required terminology and preserve legacy identifiers',()=>{
+ assert.equal(legacyFieldMap.initialCD4,'hiv.initialCD4');assert.equal(FIELDS['hiv.initialCD4'].labels[1],'First documented CD4 at our clinic');assert.equal(FIELDS['hiv.initialCD4Percent'].labels[1],'First documented CD4 percentage at our clinic');assert.equal(FIELDS['hiv.initialCD4Date'].labels[1],'Date of first documented CD4 at our clinic');const source=readFileSync(new URL('../public/editor/fields.mjs',import.meta.url),'utf8')+readFileSync(new URL('../public/editor/templates.mjs',import.meta.url),'utf8')+readFileSync(new URL('./fixtures/legacy-compat-pdf-templates.cjs',import.meta.url),'utf8');assert.doesNotMatch(source,/Baseline CD4/);
 });
-test('no selected referral purpose becomes a medical summary without unsupported referral prose',()=>{const doc=make('referral','en',{'referral.purposes':[]});const text=output(doc);assert.match(text,/Medical Summary/);assert.doesNotMatch(text,/am writing to refer|Purpose of Referral|Primary purpose/);});
-test('a custom purpose can be used alone without dangling subject punctuation',()=>{const doc=make('referral','en',{'referral.purposes':[],'referral.customPurpose':'Clinical assessment'});assert.match(output(doc),/refer the patient detailed below for Clinical assessment/);assert.doesNotMatch(output(doc),/Primary purpose\(s\):/);});
+test('no selected referral purpose becomes a medical summary without unsupported referral prose',()=>{const doc=make('referral','en',{'referral.purposes':[]});const text=output(doc);assert.match(text,/Medical Summary/);assert.doesNotMatch(text,/would like to refer|Purpose of Referral|Primary purpose/);});
+test('a custom purpose can be used alone without dangling subject punctuation',()=>{const doc=make('referral','en',{'referral.purposes':[],'referral.customPurpose':'Clinical assessment'});assert.match(output(doc),/would like to refer this patient for Clinical assessment\./);assert.doesNotMatch(output(doc),/Primary purpose\(s\):|detailed below|Details are provided below/);});
 test('partial formatting within a field is preserved when its displayed text is unchanged',()=>{const doc=make('referral','en',{'patient.name':'JOHN SMITH'});walk(doc,n=>{if(n.type==='field'&&n.attrs.id==='patient.name')n.content=[{type:'text',text:'JOHN',marks:[{type:'bold'}]},{type:'text',text:' SMITH'}];});const pdf=toPdf(doc);const runs=pdf.find(p=>p.text?.some?.(r=>r.text==='JOHN')).text;assert.equal(runs.find(r=>r.text==='JOHN').bold,true);assert.equal(runs.find(r=>r.text===' SMITH').bold,undefined);});
 test('restored fields retain partial formatting and multiline values',()=>{
  const doc=make('referral','en',{'history.other':'First line\nSecond line'},['otherHistory']);let field;walk(doc,n=>{if(n.type==='field'&&n.attrs.id==='history.other')field=n;});
@@ -215,12 +215,15 @@ test('restored fields retain partial formatting and multiline values',()=>{
  sessionOf(doc).values['history.other'].value='Updated line\nStill bold';walk(hydrate(doc),n=>{if(n.type==='field'&&n.attrs.id==='history.other')restored=n;});assert.equal(restored.content[1].type,'hardBreak');assert.deepEqual(restored.content[2].marks,[{type:'bold'}]);
 });
 
-for(const [id,raw,expected]of [['document.date','09102026','09/10/2026'],['document.date','2026','2026'],['hiv.initialCD4Date','10/2569','10/2569'],['tpt.ongoing.start','102026','10/2026'],['patient.nationalId','1234567890123','1-2345-67890-12-3'],['patient.nationalId','123456','1-2345-6'],['hiv.napId','1234567890','1234-567890'],['hiv.napId','1234','1234'],['patient.name','09102026','09102026']])test(`automatic formatting for ${id}: ${raw}`,()=>assert.equal(formatFieldInput(id,raw),expected));
-test('formatting does not discard invalid or excessive data',()=>{for(const [id,raw]of [['patient.nationalId','12345678901234'],['hiv.napId','123456789012345678901'],['patient.nationalId','ABC123'],['patient.dob','INVALID DATE']])assert.equal(formatFieldInput(id,raw),raw);});
-test('date and National ID entry limits preserve exact and partial-date precision',()=>{
- for(const [id,value,allowed]of [['document.date','10/10/2569',true],['document.date','10102569',true],['document.date','101025690',false],['document.date','01/01/20260',false],['patient.dob','BAD DATE',true],['patient.dob','VERY LONG INVALID DATE',false],['hiv.initialCD4Date','10/2569',true],['hiv.initialCD4Date','2026',true],['tpt.completed.start','092026',true],['tpt.completed.start','09/2569',true],['tpt.completed.start','0920260',false],['patient.nationalId','1-2345-67890-12-3',true],['patient.nationalId','12345678901234',false],['patient.name','Ordinary prose remains unlimited',true]])assert.equal(inputFitsField(id,value),allowed,`${id}: ${value}`);
+for(const [id,raw,expected]of [['document.date','09102026','09/10/2026'],['document.date','2026','2026'],['hiv.initialCD4Date','10/2569','10/2569'],['tpt.ongoing.start','102026','10/2026'],['patient.identificationNumber','1234567890123','1234567890123'],['patient.identificationNumber','123456','123456'],['hiv.napId','1234567890','1234-567890'],['hiv.napId','1234','1234'],['patient.name','09102026','09102026']])test(`automatic formatting for ${id}: ${raw}`,()=>assert.equal(formatFieldInput(id,raw),expected));
+test('formatting does not discard invalid or excessive data',()=>{for(const [id,raw]of [['patient.identificationNumber','12345678901234'],['hiv.napId','123456789012345678901'],['patient.identificationNumber','ABC123'],['patient.dob','INVALID DATE']])assert.equal(formatFieldInput(id,raw),raw);});
+test('date entry limits and generic identification preserve exact and partial-date precision',()=>{
+ for(const [id,value,allowed]of [['document.date','10/10/2569',true],['document.date','10102569',true],['document.date','101025690',false],['document.date','01/01/20260',false],['patient.dob','BAD DATE',true],['patient.dob','VERY LONG INVALID DATE',false],['hiv.initialCD4Date','10/2569',true],['hiv.initialCD4Date','2026',true],['tpt.completed.start','092026',true],['tpt.completed.start','09/2569',true],['tpt.completed.start','0920260',false],['patient.identificationNumber','1-2345-67890-12-3',true],['patient.identificationNumber','12345678901234',true],['patient.name','Ordinary prose remains unlimited',true]])assert.equal(inputFitsField(id,value),allowed,`${id}: ${value}`);
  for(const field of Object.values(FIELDS).filter(field=>['date','partialDate','monthYear'].includes(field.type))){assert.match(field.inputHint,/CE\/BE/);assert.match(field.inputHint,/do not need to enter "\/"/);assert.equal(field.maxLength,field.type==='monthYear'?7:10);}
- assert.match(FIELDS['patient.nationalId'].inputHint,/1-2345-67890-12-3/);assert.equal(FIELDS['patient.nationalId'].maxDigits,13);
+ assert.equal(normalise('patient.identificationNumber','00-AB/123','en'),'00-AB/123');
+ assert.equal(normalise('patient.identificationNumber','****-321','en'),'');
+ const explicit={values:{'patient.identificationType':{value:'thaiNationalId'}}};
+ assert.equal(formatFieldInput('patient.identificationNumber','1234567890123',explicit),'1-2345-67890-12-3');
 });
 test('template group spacing survives PDF export without changing compact bullets or signing space',()=>{
  const doc=make('referral','en',{'hiv.napId':'1234567890'},['hiv','admission','financial']),pdf=toPdf(doc);
@@ -230,7 +233,7 @@ test('template group spacing survives PDF export without changing compact bullet
  assert.equal(pdf.find(node=>node.ul).margin[3],2);assert.ok(pdf.find(node=>node.unbreakable).stack.some(node=>node.margin?.[3]===44));
 });
 test('new blocks include complete related field groups',()=>{
- const expected={identification:['patient.name','patient.dob','patient.age','patient.passport','patient.nationalId'],cd4:['hiv.initialCD4','hiv.initialCD4Percent','hiv.initialCD4Date'],viralLoad:['hiv.latestVL','hiv.latestVLDate'],physician:['doctor.en','doctor.license'],referralPurpose:['referral.purposes','referral.customPurpose']};
+ const expected={identification:['patient.name','patient.dob','patient.age','patient.passport','patient.identificationNumber'],cd4:['hiv.initialCD4','hiv.initialCD4Percent','hiv.initialCD4Date'],viralLoad:['hiv.latestVL','hiv.latestVLDate'],physician:['doctor.en','doctor.license'],referralPurpose:['referral.purposes','referral.customPurpose']};
  for(const[id,fields]of Object.entries(expected)){const actual=[];walk(buildBlock(id,'en','referral'),n=>{if(n.type==='field')actual.push(n.attrs.id);});for(const field of fields)assert.ok(actual.includes(field),`${id} missing ${field}`);assert.ok(INSERT_BLOCKS[id]);}
 });
 test('patient identification groups demographics and IDs in three compact paragraphs',()=>{
@@ -238,7 +241,7 @@ test('patient identification groups demographics and IDs in three compact paragr
   const block=buildBlock('identification',language,template),rows=block.content.map(paragraph=>{const ids=[];walk(paragraph,n=>{if(n.type==='field')ids.push(n.attrs.id);});assert.equal(paragraph.attrs.spacingAfter,2);return ids;});
   assert.equal(rows.length,3);assert.ok(rows[0].includes('patient.name'));
   assert.deepEqual(rows[1],['patient.dob','patient.age',...(['medical','referral'].includes(template)?['patient.sex']:template==='medication'?['patient.nationality','patient.nationalityOther']:[])]);
-  assert.deepEqual(rows[2],['patient.nationalId','patient.passport']);
+  assert.deepEqual(rows[2],['patient.identificationNumber','patient.passport']);
  }
 });
 test('TMX/SMP additional text exports without the Other prophylaxis label',()=>{
@@ -290,7 +293,7 @@ test('referral required information matches the original selected-language physi
 });
 test('certificate wording uses the sample, preserves diagnoses and expands tuberculosis',()=>{
  const doc=make('medical','th',{'examination.date':'09/10/2026','examination.findings':'ไข้และปวดศีรษะ','examination.diagnosis':'Influenza','leave.start':'10/10/2026','leave.end':'12/10/2026','doctor.comments':'พักผ่อนให้เพียงพอ'},['examination','leave','comments','attendance']);
- const text=output(doc);for(const phrase of ['ข้าพเจ้า','ใบอนุญาตประกอบวิชาชีพเวชกรรมเลขที่','ได้ตรวจร่างกาย','อาการและผลการตรวจร่างกาย','การวินิจฉัยโรค','ความเห็นเพิ่มเติม','เห็นสมควรให้ผู้ป่วยหยุดพักรักษาตัว','รวมเป็นเวลาทั้งสิ้น 3 วัน','ขอแสดงความนับถือ','Influenza'])assert.ok(text.includes(phrase),phrase);
+ const text=output(doc);for(const phrase of ['ข้าพเจ้า','ใบอนุญาตประกอบวิชาชีพเวชกรรมเลขที่','ได้รับการตรวจรักษา','อาการและผลการตรวจร่างกาย','การวินิจฉัยโรค','ความเห็นเพิ่มเติม','เห็นสมควรให้ผู้ป่วยหยุดพักรักษาตัว','รวมเป็นเวลาทั้งสิ้น 3 วัน','ขอแสดงความนับถือ','Influenza'])assert.ok(text.includes(phrase),phrase);
  assert.match(output(make('medical','en',{'treatment.tbDate':'09/10/2026'},['tbTreatment'])),/successfully completed a course of treatment for tuberculosis on 09\/10\/2026/);
  assert.doesNotMatch(output(make('medical')),/was examined|attended|received treatment/);
 });
@@ -321,7 +324,7 @@ for(const language of ['th','en'])test(`consultation and leave certificate uses 
 for(const language of ['th','en'])test(`treatment-only certificate does not assert examination, fitness or clearance: ${language}`,()=>{
  const doc=make('medical',language,{'treatment.syphilisDate':'06/06/2026','treatment.syphilisNotes':'Documented administered treatment','treatment.tbDate':'01/06/2025','treatment.tbNotes':'Documented completion record','syphilis.regimen':'Benzathine','syphilis.start':'10/10/2026'},['syphilisTreatment','tbTreatment']);
  const text=output(doc);
- for(const phrase of language==='th'?['ใบรับรองแพทย์','ผู้ป่วยได้รับการรักษาโรคซิฟิลิส','จนครบกำหนดการรักษาเป็นที่เรียบร้อยแล้ว เมื่อวันที่ 01/06/2568']:['Medical Certificate','hereby certify the medical information','was administered treatment for syphilis','successfully completed a course of treatment for tuberculosis on 01/06/2025'])assert.ok(text.includes(phrase),phrase);
+ for(const phrase of language==='th'?['ใบรับรองแพทย์','ผู้ป่วยได้รับการรักษาโรคซิฟิลิส','จนครบตามแผนการรักษา เมื่อวันที่ 01/06/2568']:['Medical Certificate','certify the following clinical information','was administered treatment for syphilis','successfully completed a course of treatment for tuberculosis on 01/06/2025'])assert.ok(text.includes(phrase),phrase);
  assert.doesNotMatch(text,/clinically examined|unfit for work|Benzathine penicillin G|disease-free|clearance|cured|ได้ทำการตรวจร่างกาย|สมควรหยุดพักรักษาตัว/);
  assert.deepEqual(validateDocument(doc),[]);
 });
@@ -344,7 +347,7 @@ test('title presets translate and custom titles remain valid, printable text',()
 });
 test('Thai template prose avoids English sentence and label punctuation',()=>{
  for(const doc of [...Object.keys(TEMPLATE_NAMES).map(type=>createDocument(type,'th')),...Object.keys(INSERT_BLOCKS).map(id=>buildBlock(id,'th'))])walk(doc,node=>{
-  for(const mark of node.marks||[])if(mark.type==='templateText')for(const key of ['th','summaryTh','historyTh','partialTh'])if(mark.attrs[key])assert.doesNotMatch(mark.attrs[key].replace(/น\./g,''),/[.;:]/,`${key}: ${mark.attrs[key]}`);
+  for(const mark of node.marks||[])if(mark.type==='templateText')for(const key of ['th','summaryTh','historyTh','partialTh'])if(mark.attrs[key])assert.doesNotMatch(mark.attrs[key].replace(/น\.|1:/g,''),/[.;:]/,`${key}: ${mark.attrs[key]}`);
  });
  const doc=make('referral','th',{'mpox.days':'3','mpox.symptoms':['feverChills','headache'],'mpox.risks':['noneKnown']},['mpox']);
  assert.match(output(doc),/ไข้หรือหนาวสั่น และ ปวดศีรษะ/);assert.match(output(doc),/ผู้ป่วยไม่ให้ประวัติความเสี่ยง/);assert.doesNotMatch(output(doc),/[;:]/);
@@ -352,7 +355,7 @@ test('Thai template prose avoids English sentence and label punctuation',()=>{
 test('reviewed referral layout separates identity, purposes and clinical information',()=>{
  const doc=make('referral','th',{'patient.salutation':'MR.','patient.sex':'MALE','referral.purposes':['continuedCare','diagnosticEvaluation'],'referral.customPurpose':'ประเมินอาการเพิ่มเติม'},['hbv']);
  const text=output(doc);
- assert.match(text,/ขอส่งตัวผู้ป่วยรายนี้เพื่อ รับการรักษาต่อ และ การตรวจวินิจฉัยเพิ่มเติม และ ประเมินอาการเพิ่มเติม โดยมีรายละเอียดดังต่อไปนี้/);
+ assert.match(text,/ขอส่งตัวผู้ป่วยรายนี้เพื่อรับการรักษาต่อเนื่อง และ การตรวจวินิจฉัยเพิ่มเติม และ ประเมินอาการเพิ่มเติม โดยมีรายละเอียดดังต่อไปนี้/);
  assert.ok(text.indexOf('เรียน ')<text.indexOf('ขอส่งตัวผู้ป่วย'));assert.ok(text.indexOf('ขอส่งตัวผู้ป่วย')<text.indexOf('ชื่อ-นามสกุล'));assert.ok(text.indexOf('ชื่อ-นามสกุล')<text.indexOf('สรุปประวัติการเจ็บป่วยและการรักษา'));
  assert.match(text,/ชื่อ-นามสกุล นาย FICTIONAL PATIENT/);assert.match(text,/เพศ ชาย/);assert.doesNotMatch(text,/รายละเอียดเพิ่มเติมในการส่งตัว|วัตถุประสงค์ในการส่งตัว/);
  assert.equal(text.split('HBV Co-Infection').length-1,1);
@@ -390,7 +393,7 @@ test('English doctor prefix is contextual and never duplicated or stored in pati
 });
 test('English punctuation survives a Thai-to-English round trip without exporting invisible anchors',()=>{
  const doc=make('referral','en'),s=sessionOf(doc);s.language='th';walk(doc,node=>{const mark=node.marks?.find(mark=>mark.type==='templateText');if(node.type==='text'&&mark)node.text=templateProse(node.text,mark.attrs,s)||'\u200B';});s.language='en';const english=output(doc);
- assert.match(english,/To: To Whom It May Concern/);assert.match(english,/\(Medical Licence Number: ว.12345\), am writing/);assert.doesNotMatch(english,/\u200B/);
+ assert.match(english,/To Whom It May Concern:/);assert.match(english,/\(Medical Licence Number: ว.12345\), would like to refer/);assert.doesNotMatch(english,/\u200B|detailed below|Details are provided below/);
  const attrs={th:'',en:')'};assert.equal(templateProse('\u200B',attrs,s),')');s.language='th';assert.equal(templateProse(')',attrs,s),'');
 });
 test('referral grouping keeps requests and enclosures in the intended order',()=>{
@@ -410,9 +413,9 @@ test('the original full BPG regimen label still normalises to its unchanged cano
  assert.equal(normalise('syphilis.regimen','Benzathine penicillin G 2.4 million units IM','en'),'Benzathine');
  assert.equal(normalise('syphilis.regimen','Benzathine penicillin G (BPG) 2.4 million units IM','en'),'Benzathine');
 });
-test('the summary insertion point accepts exactly the eleven original diagnoses and histories',()=>{
+test('the summary insertion point retains original diagnoses and adds eligible laboratory blocks',()=>{
  const doc=createDocument('referral','en');let point;walk(doc,n=>{if(n.type==='insertionPoint'&&n.attrs.id==='clinical')point=n;});
- assert.deepEqual(point.attrs.allowed,Object.values(SECTIONS).filter(s=>s.disease).map(s=>s.id));assert.deepEqual(point.attrs.allowed,REFERRAL_POINTS.clinical);
+ assert.deepEqual(point.attrs.allowed,[...Object.values(SECTIONS).filter(s=>s.disease).map(s=>s.id),'rpr','labResults']);assert.deepEqual(point.attrs.allowed,REFERRAL_POINTS.clinical);
  for(const id of point.attrs.allowed)assert.equal(referralPoint(id),'clinical');
  for(const id of ['art','oi','pickup','cd4','viralLoad','identification'])assert.equal(referralPoint(id),'details');
 });
@@ -438,7 +441,7 @@ test('inserted HIV and active syphilis start with the requested editable default
 });
 test('custom purpose is inline, required only when selected, and omitted purposes yield a complete summary introduction',()=>{
  let doc=make('referral','en',{'referral.purposes':['custom']});assert.ok(validateDocument(doc).some(e=>e.id==='referral.customPurpose'));
- doc=make('referral','en',{'referral.purposes':['custom'],'referral.customPurpose':'cardiology review'});assert.match(output(doc),/for cardiology review\. Details/);assert.deepEqual(validateDocument(doc),[]);
+ doc=make('referral','en',{'referral.purposes':['custom'],'referral.customPurpose':'cardiology review'});assert.match(output(doc),/for cardiology review\./);assert.doesNotMatch(output(doc),/detailed below|Details are provided below/);assert.deepEqual(validateDocument(doc),[]);
  assert.doesNotMatch(output(doc),/Other purpose|Additional details|Purpose of Referral/);
  sessionOf(doc).omitted.push('referral.purposes','referral.customPurpose');assert.match(output(doc),/provide the following medical summary to support continuity of care\./);assert.doesNotMatch(output(doc),/for \.| and \./);
 });

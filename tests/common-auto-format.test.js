@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 global.window = {};
-require('../public/js/common.js');
+require('./fixtures/legacy-common.cjs');
 
 const Common = global.window.Common;
 

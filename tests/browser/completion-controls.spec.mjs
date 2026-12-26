@@ -59,5 +59,5 @@ for(const language of ['th','en']){
 test('HIV purpose casing and the referral title/contact wording match the requested text',async({page})=>{
  await open(page);await expect(page.locator('.tiptap h1 .field-content')).toHaveText('Referral Letter');await field(page,'referral.purposes').click();await expect(page.locator('[data-choice-value="hivCareTreatment"]').locator('..')).toContainText('HIV care and treatment');
  await page.locator('[data-choice-value="hivCareTreatment"]').check();await page.getByRole('button',{name:'Apply selection',exact:true}).click();await expect(field(page,'referral.purposes').locator('.field-content')).toContainText('HIV care and treatment');
- const exported=await page.evaluate(()=>JSON.stringify(clinical.payload().payload));expect(exported).toContain('Please contact Public Health Center 28 Krung Thon Buri, should you require any further information.');expect(exported).not.toContain('Public Health Centre');
+ const exported=await page.evaluate(()=>JSON.stringify(clinical.payload().payload));expect(exported).toContain('Please contact Public Health Center 28 Krung Thon Buri should you require any further information.');expect(exported).not.toContain('Public Health Centre');
 });

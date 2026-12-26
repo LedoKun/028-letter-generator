@@ -1,6 +1,5 @@
-import { sessionOf, displayValue, valueOf, conditionActive, templateProse, hasManualContent, emptyProse } from './model.mjs';
+import { sessionOf, displayValue, valueOf, templateProse, hasManualContent, emptyProse, printableField, printableNode } from './model.mjs';
 const thaiWords=new Intl.Segmenter('th',{granularity:'word'});
-function present(id,session){const v=valueOf(session,id);return !session.omitted.includes(id)&&(!session.availableFields||session.availableFields.includes(id)||session.converted?.includes(id))&&!!(Array.isArray(v)?v.length:String(v).trim());}
 export function toPdf(doc) {
  const session=sessionOf(doc),H=globalThis.PdfGenerator?.helpers||globalThis.window?.PdfGenerator.helpers;
  const runs=(text,options)=>H.text(text,options).text.flatMap(run=>{
@@ -8,18 +7,16 @@ export function toPdf(doc) {
   // Empty runs let pdfmake wrap Thai words without inserting printable characters.
   return /[\u0E00-\u0E7F]/.test(run.text)?Array.from(thaiWords.segment(run.text),({segment})=>[{...styled,text:segment},{text:''}]).flat():[styled];
  });
- const supported=node=>{
-  const guards=node.attrs?.guard||[];
-  return !node.attrs?.hidden&&conditionActive(node.attrs?.condition,session)&&conditionActive(node.attrs?.printCondition,session)&&guards.every(id=>!session.omitted.includes(id))&&(guards.every(id=>present(id,session))||hasManualContent(node));
- };
+ const supported=node=>printableNode(node,session);
  const inline=(node,marks=[])=>{
   if(!supported(node))return [];
   const all=[...marks,...(node.marks||[])],options={};
   for(const m of all){if(m.type==='bold')options.bold=true;if(m.type==='italic')options.italics=true;if(m.type==='underline')options.decoration='underline';if(m.type==='textStyle'&&m.attrs?.fontSize)options.fontSize=parseFloat(m.attrs.fontSize);}
   if(node.type==='text'){const prose=all.find(m=>m.type==='templateText');return runs(prose?templateProse(node.text,prose.attrs,session):node.text,options);}
+  if(node.type==='localizedSuffix')return runs(node.attrs[session.language]||'',options);
   if(node.type==='hardBreak')return runs('\n',options);
   if(node.type==='field') {
-   if(!present(node.attrs.id,session))return [];
+   if(!printableField(node.attrs.id,session))return [];
    if(valueOf(session,node.attrs.id)==='OTHER'||valueOf(session,node.attrs.id)==='Other')return [];
    const display=displayValue(session,node.attrs.id);if(!display)return [];const current=(node.content||[]).map(n=>n.type==='hardBreak'?'\n':n.text||'').join('').replace(/\u200B/g,'');
    if(current===display)return (node.content||[]).flatMap(child=>inline(child,all));
@@ -32,6 +29,30 @@ export function toPdf(doc) {
   if(!supported(node)||['sessionData','insertionPoint'].includes(node.type))return [];
   const children=node.content||[];
   if(node.type==='picture'){const width=180*72/25.4*(node.attrs.width/100),height=233*72/25.4-80;return [{stack:[{image:node.attrs.src,fit:[width,height],alignment:'center'},...(node.attrs.caption?[{text:runs(node.attrs.caption,{}),fontSize:10,margin:[0,4,0,0],alignment:'center'}]:[])],unbreakable:true,margin:[0,8,0,8]}];}
+  if(node.type==='table'){
+   const body=children.map(()=>[]),weights=[];
+   for(const [rowIndex,row]of children.entries()){
+    let column=0;
+    for(const cell of row.content||[]){
+     while(body[rowIndex][column])column++;
+     const colSpan=cell.attrs?.colspan||1,rowSpan=Math.min(cell.attrs?.rowspan||1,body.length-rowIndex);
+     const stack=blocks(cell.content||[]);
+     body[rowIndex][column]={
+      stack:stack.length?stack:[{text:''}],colSpan,rowSpan,
+      ...(cell.type==='tableHeader'?{fillColor:'#edf2f4',bold:true}:{}),
+     };
+     for(let dy=0;dy<rowSpan;dy++)for(let dx=0;dx<colSpan;dx++)if(dx||dy)body[rowIndex+dy][column+dx]={};
+     cell.attrs?.colwidth?.forEach((width,i)=>{if(width>0)weights[column+i]=width;});
+     column+=colSpan;
+    }
+   }
+   const columns=Math.max(0,...body.map(row=>row.length));
+   if(!columns)return [];
+   const sizes=Array.from({length:columns},(_,i)=>weights[i]||100),total=sizes.reduce((sum,width)=>sum+width,0);
+   const widths=sizes.map(width=>weights.length?`${width/total*100}%`:'*');
+   const headerRows=children[0]?.content?.every(cell=>cell.type==='tableHeader')?1:0;
+   return [{table:{headerRows,widths,body:body.map(row=>Array.from({length:columns},(_,i)=>row[i]||{text:''}))},margin:[0,4,0,5]}];
+  }
   if(node.type==='pageBreak')return [{text:'',pageBreak:'before'}];
   if(['paragraph','heading'].includes(node.type)) {
    const text=inline(node),combined=text.map(n=>n.text).join('');
@@ -55,7 +76,7 @@ export function toPdf(doc) {
   }
   if(node.type==='medicationRow'){
    const kind=node.attrs.kind,id=node.attrs.id;
-   if(!present(`${kind}.${id}.name`,session)&&!hasManualContent(node))return [];
+   if(!printableField(`${kind}.${id}.name`,session)&&!hasManualContent(node))return [];
    const content=blocks(children,true);return content.length?[{ul:content.map(item=>({stack:[item]})),margin:[12,0,0,2]}]:[];
   }
   return blocks(children,inList);
