@@ -95,16 +95,20 @@ test('P10-A/P10-B: orphaned heading and short Treated HCV module stay together',
  expect(metrics.text.match(/SOF\/VEL/g)).toHaveLength(1);
  const pdf=await pdfMetrics(page);
  expect(pdf.pages).toBe(2);
- expect(pdf.find('Treated HCV')?.page).toBe(pdf.find('SOF/VEL')?.page);
+ const hcvPage=pdf.find('Treated HCV')?.page;
+ expect(hcvPage).toBe(pdf.find('SOF/VEL')?.page);
+ expect(hcvPage).toBe(pdf.find('07 Jul 2024')?.page);
  expect(pdf.find('07 Jul 2024')).not.toBeNull();
  expect(pdf.count('Treated HCV')).toBe(1);
  expect(pdf.count('SOF/VEL')).toBe(1);
+ expect(pdf.count('07 Jul 2024')).toBe(1);
 });
 
 test('P10-C: long active-TB module splits naturally with its heading kept with the first detail',async({page})=>{
  await open(page);
  const long=Array.from({length:12},(_,i)=>`Fictional TB detail line ${i+1} for pagination measurement.`).join('\n');
- const tb={'tbActive.sites':['Pulmonary'],'tbActive.diagnosisDate':'08/2025','tbActive.specimen':'Sputum','tbActive.afb':long,'tbActive.xpert':long,'tbActive.culture':long,'tbActive.dst':long,'tbActive.lpa':long,'tbActive.resistance':'Fictional resistance profile','tbActive.treatmentStart':'09/2025','tbActive.regimen':long,'tbActive.regimenStart':'09/2025','tbActive.phase':'continuation','tbActive.weight':'60','tbActive.imaging':long,'tbActive.response':long,'tbActive.adherence':long,'tbActive.adverseEffects':long,'tbActive.followUp':long,'tbActive.nextReview':'03/2026'};
+ const tbMarker='END-OF-TB-DETAIL-MARKER';
+ const tb={'tbActive.sites':['Pulmonary'],'tbActive.diagnosisDate':'08/2025','tbActive.specimen':'Sputum','tbActive.afb':long,'tbActive.xpert':long,'tbActive.culture':long,'tbActive.dst':long,'tbActive.lpa':long,'tbActive.resistance':'Fictional resistance profile','tbActive.treatmentStart':'09/2025','tbActive.regimen':long,'tbActive.regimenStart':'09/2025','tbActive.phase':'continuation','tbActive.weight':'60','tbActive.imaging':long,'tbActive.response':long,'tbActive.adherence':long,'tbActive.adverseEffects':long,'tbActive.followUp':long+'\n'+tbMarker,'tbActive.nextReview':'03/2026'};
  await configure(page,['otherHistory','tbActive'],{...baseData,'history.other':filler(24),...tb});
  await settle(page);
  const metrics=await sectionMetrics(page,'tbActive');
@@ -117,6 +121,14 @@ test('P10-C: long active-TB module splits naturally with its heading kept with t
  expect(metrics.all.pages.length).toBeGreaterThan(1);
  expect(metrics.text.match(/TB — on treatment/g)).toHaveLength(1);
  expect(await page.evaluate(()=>clinical.layout.stable)).toBe(true);
+ const pdf=await pdfMetrics(page);
+ const heading=pdf.find('TB — on treatment');
+ expect(heading).not.toBeNull();
+ expect(pdf.pages).toBeGreaterThan(1);
+ expect(pdf.find('Fictional TB detail line 1 for pagination measurement')?.page).toBe(heading.page);
+ expect(pdf.find(tbMarker)).not.toBeNull();
+ expect(pdf.find(tbMarker).page).toBeGreaterThan(heading.page);
+ expect(pdf.count('TB — on treatment')).toBe(1);
 });
 
 test('P10-D: heading-only module remains visible without an artificial detail or page break',async({page})=>{
@@ -131,6 +143,10 @@ test('P10-D: heading-only module remains visible without an artificial detail or
  expect(metrics.heading.page).toBe(1);
  expect(metrics.pages).toBe(2);
  expect(metrics.text.match(/HBV Co-infection/g)).toHaveLength(1);
+ const pdf=await pdfMetrics(page);
+ expect(pdf.pages).toBe(2);
+ expect(pdf.find('HBV Co-infection')?.page).toBe(1);
+ expect(pdf.count('HBV Co-infection')).toBe(1);
 });
 
 test('P10-E: clinician-authored page break remains authoritative between heading and detail',async({page})=>{
@@ -153,6 +169,15 @@ test('P10-E: clinician-authored page break remains authoritative between heading
  expect(metrics.details[0].page).toBe(metrics.heading.page+1);
  await expect(page.locator('.tiptap [data-page-break]')).toHaveCount(1);
  expect(await page.evaluate(()=>clinical.layout.stable)).toBe(true);
+ const pdf=await pdfMetrics(page);
+ const heading=pdf.find('Treated HCV');
+ const detail=pdf.find('SOF/VEL');
+ expect(heading).not.toBeNull();
+ expect(detail).not.toBeNull();
+ expect(heading.page).toBeLessThan(detail.page);
+ expect(detail.page).toBe(heading.page+1);
+ expect(pdf.find('07 Jul 2024')?.page).toBe(detail.page);
+ expect(pdf.count('Treated HCV')).toBe(1);
 });
 
 test('P10-F: oversized first detail splits naturally without a repagination loop',async({page})=>{
@@ -173,6 +198,8 @@ test('P10-F: oversized first detail splits naturally without a repagination loop
  expect(pdf.pages).toBeGreaterThan(1);
  expect(pdf.find('Other Medical History')?.page).toBe(pdf.find('Fictional history line 1')?.page);
  expect(pdf.count('Other Medical History')).toBe(1);
+ expect(pdf.find('Fictional history line 50 for pagination measurement')).not.toBeNull();
+ expect(pdf.find('Fictional history line 50 for pagination measurement').page).toBeGreaterThan(pdf.find('Other Medical History').page);
 });
 
 test('P10-G: removing earlier content reflows moved clinical modules back to earlier pages',async({page})=>{
@@ -181,6 +208,7 @@ test('P10-G: removing earlier content reflows moved clinical modules back to ear
  await settle(page);
  const before=await sectionMetrics(page,'hcvHistory');
  expect(before).not.toBeNull();
+ const pdfBefore=await pdfMetrics(page);
  await page.evaluate(()=>clinical.setValue('history.other','Fictional history line 1.'));
  await settle(page);
  const after=await sectionMetrics(page,'hcvHistory');
@@ -191,6 +219,10 @@ test('P10-G: removing earlier content reflows moved clinical modules back to ear
  expect(after.details[1].page).toBe(after.heading.page);
  expect(after.heading.inside).toBe(true);
  expect(await page.evaluate(()=>clinical.layout.stable)).toBe(true);
+ const pdfAfter=await pdfMetrics(page);
+ expect(pdfAfter.pages).toBeLessThan(pdfBefore.pages);
+ expect(pdfAfter.find('Treated HCV')?.page).toBe(pdfAfter.find('SOF/VEL')?.page);
+ expect(pdfAfter.find('Treated HCV')?.page).toBe(pdfAfter.find('07 Jul 2024')?.page);
 });
 
 test('P10-H: Thai IME composition near a page boundary commits without loss or duplication',async({page,browserName})=>{
@@ -262,4 +294,9 @@ test('P10-J: closing and signature group remain intact on the final page without
  expect(metrics.pages[0]).toBe(metrics.layoutPages);
  expect(metrics.text).toContain('Yours faithfully,');
  expect(metrics.text).toContain('Medical licence number: 12345');
+ const pdf=await pdfMetrics(page);
+ expect(pdf.find('Yours faithfully,')).not.toBeNull();
+ expect(pdf.find('Medical licence number: 12345')).not.toBeNull();
+ expect(pdf.find('Yours faithfully,')?.page).toBe(pdf.pages);
+ expect(pdf.count('Yours faithfully,')).toBe(1);
 });

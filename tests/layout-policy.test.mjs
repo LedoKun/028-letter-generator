@@ -60,3 +60,21 @@ test('PDF conversion tags a heading and its first detail with stable semantic id
  const headingOnly=toPdf(doc(section([heading()])));
  assert.ok(!headingOnly.some(node=>node.id?.startsWith('ch-')||node.id?.startsWith('cd-')));
 });
+
+test('PDF conversion preserves internal clinical module metadata without changing visible output',()=>{
+ const meta=Symbol.for('clinicalPdfModule');
+ const content=toPdf(doc(section([heading(),detail()])));
+ const blocks=content.filter(block=>block[meta]);
+ assert.equal(blocks.length,2);
+ assert.equal(blocks[0][meta].moduleId,'hcvHistory');
+ assert.equal(blocks[0][meta].role,'heading');
+ assert.equal(blocks[1][meta].role,'detail');
+ assert.equal(blocks[0][meta].moduleKey,blocks[1][meta].moduleKey);
+ assert.equal(blocks[0][meta].containsManualPageBreak,false);
+ assert.equal(JSON.stringify(content).includes('moduleKey'),false);
+ assert.ok(!Object.keys(blocks[0]).some(key=>key.toLowerCase().includes('module')));
+ const manual=toPdf(doc(section([heading(),node('pageBreak'),detail()])));
+ const manualBlocks=manual.filter(block=>block[meta]);
+ assert.ok(manualBlocks.length>0);
+ assert.ok(manualBlocks.every(block=>block[meta].containsManualPageBreak));
+});

@@ -5,6 +5,13 @@
     const EN_FONT = 'Sarabun';
     const LOGO_URL = '/media/logo/028-logo.png';
     const MM = 72 / 25.4;
+    const MODULE_META = Symbol.for('clinicalPdfModule');
+    // Mirrors layout-policy.mjs SHORT_MODULE_MAX_PAGE_FRACTION.
+    const SHORT_MODULE_MAX_PAGE_FRACTION = 0.35;
+    const PAGE_HEIGHT = 297 * MM;
+    const PAGE_MARGIN_TOP = mm(34);
+    const PAGE_MARGIN_BOTTOM = mm(30);
+    const PAGE_BODY_HEIGHT = PAGE_HEIGHT - PAGE_MARGIN_TOP - PAGE_MARGIN_BOTTOM;
 
     const logoDataUrlPromises = new Map();
     let fontsReadyPromise = null;
@@ -290,7 +297,7 @@
         };
     }
 
-    function buildDocDefinition({ type, content, logoDataUrl, footerLogoDataUrl, generatedAt, language }) {
+    function buildDocDefinition({ type, content, logoDataUrl, footerLogoDataUrl, generatedAt, language, pageBreakBefore = clinicalPageBreakBefore }) {
         return {
             pageSize: 'A4',
             pageMargins: [mm(15), mm(34), mm(15), mm(30)],
@@ -315,7 +322,7 @@
                 small: { fontSize: 7.5 }
             },
             content,
-            pageBreakBefore: clinicalPageBreakBefore
+            pageBreakBefore
         };
     }
 
@@ -325,6 +332,121 @@
         const detailId = 'cd-' + id.slice(3);
         const nextPage = helpers && typeof helpers.getNodesOnNextPage === 'function' ? helpers.getNodesOnNextPage() : [];
         return nextPage.some(node => node && node.id === detailId);
+    }
+
+    function moduleGroups(content) {
+        const groups = [];
+        let current = null;
+        for (let index = 0; index < content.length; index++) {
+            const node = content[index];
+            const meta = node && typeof node === 'object' ? node[MODULE_META] : null;
+            if (!meta || meta.containsManualPageBreak) {
+                current = null;
+                continue;
+            }
+            if (!current || current.moduleKey !== meta.moduleKey) {
+                current = { moduleKey: meta.moduleKey, moduleId: meta.moduleId, start: index, end: index + 1 };
+                groups.push(current);
+            }
+            current.end = index + 1;
+        }
+        return groups;
+    }
+
+    function cloneContent(value) {
+        if (Array.isArray(value)) return value.map(cloneContent);
+        if (value && typeof value === 'object') {
+            const copy = {};
+            for (const [key, item] of Object.entries(value)) copy[key] = cloneContent(item);
+            return copy;
+        }
+        return value;
+    }
+
+    function moduleStackId(group) {
+        return 'pm-' + group.moduleKey;
+    }
+
+    function firstPassContent(content, groups) {
+        const cloned = cloneContent(content);
+        const starts = new Map(groups.map(group => [group.start, group]));
+        const topLevel = [];
+        const result = [];
+        let index = 0;
+        while (index < cloned.length) {
+            const group = starts.get(index);
+            if (group) {
+                const id = moduleStackId(group);
+                result.push({ stack: cloned.slice(group.start, group.end), id });
+                topLevel.push({ id });
+                index = group.end;
+                continue;
+            }
+            const id = 'p1-' + index;
+            const node = cloned[index];
+            if (node && typeof node === 'object') node.id = id;
+            result.push(node);
+            topLevel.push({ id });
+            index++;
+        }
+        return { content: result, topLevel };
+    }
+
+    function measureEligibleModules(content, groups, topLevel, observed) {
+        const eligible = new Set();
+        const bodyBottom = PAGE_HEIGHT - PAGE_MARGIN_BOTTOM;
+        const nextObservedAfter = id => {
+            const start = topLevel.findIndex(entry => entry.id === id);
+            for (let index = start + 1; index < topLevel.length; index++) {
+                const node = observed.get(topLevel[index].id);
+                if (node && node.startPosition) return node;
+            }
+            return null;
+        };
+        for (const group of groups) {
+            const id = moduleStackId(group);
+            const node = observed.get(id);
+            if (!node || !node.startPosition || typeof node.startPosition.top !== 'number') continue;
+            const pages = Array.from(new Set(node.pageNumbers || [])).sort((a, b) => a - b);
+            if (!pages.length || pages.length > 2) continue;
+            const startTop = node.startPosition.top;
+            const first = content[group.start];
+            const margin = first && first.margin;
+            const topMargin = typeof margin === 'number' ? margin : Array.isArray(margin) && typeof margin[1] === 'number' ? Math.max(0, margin[1]) : 0;
+            let heightUpper;
+            if (pages.length === 1) {
+                const next = nextObservedAfter(id);
+                const bottom = next && next.startPosition.pageNumber === pages[0] ? Math.min(bodyBottom, next.startPosition.top) : bodyBottom;
+                heightUpper = bottom - startTop + topMargin;
+            } else {
+                const firstUpper = bodyBottom - startTop + topMargin;
+                const next = nextObservedAfter(id);
+                const lastPage = pages[pages.length - 1];
+                const lastUpper = next && next.startPosition.pageNumber === lastPage ? next.startPosition.top - PAGE_MARGIN_TOP : PAGE_BODY_HEIGHT;
+                heightUpper = firstUpper + Math.max(0, lastUpper);
+            }
+            if (heightUpper > 0 && heightUpper <= PAGE_BODY_HEIGHT * SHORT_MODULE_MAX_PAGE_FRACTION) {
+                eligible.add(group.moduleKey);
+            }
+        }
+        return eligible;
+    }
+
+    function groupedContent(content, groups, eligible) {
+        if (!eligible.size) return content;
+        const starts = new Map(groups.filter(group => eligible.has(group.moduleKey)).map(group => [group.start, group]));
+        const result = [];
+        for (let index = 0; index < content.length;) {
+            const group = starts.get(index);
+            if (!group) {
+                result.push(content[index]);
+                index++;
+                continue;
+            }
+            result.push({ stack: content.slice(group.start, group.end), unbreakable: true });
+            index = group.end;
+        }
+        return result;
     }
 
     function downloadBlob(blob, filename) {
@@ -345,7 +467,26 @@ function buildFilename(type, patientName, generatedAt) {
   async function buildPdf({ type, patientName, content, generatedAt, language }) {
     await registerFonts();
     const [logoDataUrl, footerLogoDataUrl] = await Promise.all([getLogoDataUrl(), getLogoDataUrl('/media/logo/logo.png')]);
-    const docDefinition = buildDocDefinition({ type, content, logoDataUrl, footerLogoDataUrl, generatedAt, language });
+    const base = { type, logoDataUrl, footerLogoDataUrl, generatedAt, language };
+    const groups = Array.isArray(content) ? moduleGroups(content) : [];
+    let finalContent = content;
+    if (groups.length) {
+        const { content: pass1Content, topLevel } = firstPassContent(content, groups);
+        const observed = new Map();
+        const topLevelIds = new Set(topLevel.map(entry => entry.id));
+        const pass1Definition = buildDocDefinition({
+            ...base,
+            content: pass1Content,
+            pageBreakBefore: (node, helpers) => {
+                if (node && topLevelIds.has(node.id)) observed.set(node.id, node);
+                return clinicalPageBreakBefore(node, helpers);
+            }
+        });
+        await window.pdfMake.createPdf(pass1Definition).getBuffer();
+        const eligible = measureEligibleModules(content, groups, topLevel, observed);
+        finalContent = groupedContent(content, groups, eligible);
+    }
+    const docDefinition = buildDocDefinition({ ...base, content: finalContent });
     return window.pdfMake.createPdf(docDefinition);
   }
 

@@ -1,11 +1,13 @@
 import { sessionOf, displayValue, valueOf, templateProse, hasManualContent, emptyProse, printableField, printableNode } from './model.mjs';
 import { clinicalSectionParts } from './layout-policy.mjs';
+const MODULE_META=Symbol.for('clinicalPdfModule');
 const thaiWords=new Intl.Segmenter('th',{granularity:'word'});
 function clinicalLayout(doc) {
- const headingKeys=new Map(),detailKeys=new Map();let next=0;
+ const headingKeys=new Map(),detailKeys=new Map(),moduleKeys=new Map();let next=0,nextModule=0;
  const visit=node=>{
   if(!node||typeof node!=='object')return;
   if(node.type==='clinicalSection'){
+   moduleKeys.set(node,nextModule++);
    const parts=clinicalSectionParts(node);
    if(parts.heading&&parts.detail&&!parts.explicitBreakBetween){
     const key=next++;
@@ -16,11 +18,11 @@ function clinicalLayout(doc) {
   for(const child of node.content||[])visit(child);
  };
  visit(doc);
- return {headingKeys,detailKeys};
+ return {headingKeys,detailKeys,moduleKeys};
 }
 export function toPdf(doc) {
  const session=sessionOf(doc),H=globalThis.PdfGenerator?.helpers||globalThis.window?.PdfGenerator.helpers;
- const {headingKeys,detailKeys}=clinicalLayout(doc);
+ const {headingKeys,detailKeys,moduleKeys}=clinicalLayout(doc);
  const applyId=(node,nodes)=>{
   if(!nodes?.length)return nodes;
   if(headingKeys.has(node)&&!nodes[0].id)nodes[0].id=`ch-${headingKeys.get(node)}`;
@@ -102,7 +104,14 @@ export function toPdf(doc) {
    if(node.attrs.id==='art'){const item=children.find(child=>child.type==='bulletList')?.content?.[0];if(item&&!hasManualContent(node)&&!meaningful(blocks(item.content.slice(1),true)))return [];}
    const output=blocks(children,inList),body=blocks(children.filter(c=>c.type!=='heading'),inList);
    if(node.type==='clinicalGroup'&&node.attrs.id==='signature'&&[4,5].includes(children.length)&&children.every(child=>child.type==='paragraph')&&output.flatMap(n=>n.text||[]).map(run=>run.text).join('').length<400)return applyId(node,[{stack:output,unbreakable:true}]);
-   return meaningful(body)||(node.attrs.diagnosis||children.some(child=>child.type==='heading'&&supported(child)&&hasManualContent(child)))&&meaningful(output)?applyId(node,output):[];
+   const result=meaningful(body)||(node.attrs.diagnosis||children.some(child=>child.type==='heading'&&supported(child)&&hasManualContent(child)))&&meaningful(output)?applyId(node,output):[];
+   if(node.type==='clinicalSection'&&result.length){
+    const moduleKey=moduleKeys.get(node),parts=clinicalSectionParts(node);
+    result.forEach((block,index)=>{
+     if(block&&typeof block==='object')Object.defineProperty(block,MODULE_META,{value:{moduleId:node.attrs?.id||`section-${moduleKey}`,moduleKey,role:index===0&&parts.heading?'heading':'detail',containsManualPageBreak:parts.containsManualPageBreak},enumerable:false,configurable:true});
+    });
+   }
+   return result;
   }
   if(node.type==='medicationRow'){
    const kind=node.attrs.kind,id=node.attrs.id;
