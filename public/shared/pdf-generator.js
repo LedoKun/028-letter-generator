@@ -1,5 +1,5 @@
 (function () {
-    const PDFMAKE_VERSION = '0.3.9';
+    const PDFMAKE_VERSION = '0.3.16';
     const AUTHOR = 'Public Health Center 28 Krung Thon Buri';
     const THAI_FONT = 'Sarabun';
     const EN_FONT = 'Sarabun';

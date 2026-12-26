@@ -10,17 +10,17 @@
     "test:pdf": "node scripts/pdf-regression.mjs"
   },
   "dependencies": {
-    "@tailwindcss/cli": "^4.3.3",
-    "@tiptap/core": "3.31.4",
-    "@tiptap/extension-table": "3.31.4",
-    "@tiptap/extension-text-align": "3.31.4",
-    "@tiptap/extension-text-style": "3.31.4",
-    "@tiptap/pm": "3.31.4",
-    "@tiptap/starter-kit": "3.31.4",
-    "tailwindcss": "^4.3.3"
+    "@tailwindcss/cli": "^4.3.5",
+    "@tiptap/core": "3.35.3",
+    "@tiptap/extension-table": "3.35.3",
+    "@tiptap/extension-text-align": "3.35.3",
+    "@tiptap/extension-text-style": "3.35.3",
+    "@tiptap/pm": "3.35.3",
+    "@tiptap/starter-kit": "3.35.3",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.0",
+    "@playwright/test": "1.66.1",
     "vite": "8.4.6"
   },
   "overrides": {
