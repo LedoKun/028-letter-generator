@@ -53,7 +53,7 @@ test('Clinical information lists diagnoses and findings while HIV details and ad
  const groups=await insertMenu(page).locator('.catalogue-list').evaluate(list=>{const groups={};let current;for(const node of list.children){if(node.matches('h3'))groups[current=node.textContent]=[];else if(node.querySelector('[data-section-choice]'))groups[current].push(node.querySelector('input').dataset.sectionChoice);}return groups;});
  expect(groups['Clinical information']).toEqual(expect.arrayContaining(['hiv','syphilis','tpt','tbActive','crag','cmvr']));
  for(const id of ['art','oi','pickup','cd4','viralLoad','identification','dobAge','documentDate','tptCompleted','tptOngoing'])expect(groups['Clinical information']).not.toContain(id);
- expect(groups['HIV details']).toEqual(expect.arrayContaining(['art','oi','pickup','cd4','viralLoad']));
+ expect(groups['HIV details']).toEqual(expect.arrayContaining(['art','oi','cd4','viralLoad']));expect(groups['HIV details']).not.toContain('pickup');
  await insertMenu(page).getByRole('textbox',{name:'Search insert options'}).fill('GeneXpert');await expect(insertMenu(page).locator('[data-section-choice="tbActive"]')).toBeVisible();
 });
 

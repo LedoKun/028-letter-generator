@@ -118,7 +118,7 @@ test('Laboratory dialog is centered, multi-selects observations and inserts an e
   await expect(dialog.getByRole('button', { name: 'Insert table (2)', exact: true })).toBeEnabled();
   await dialog.getByRole('button', { name: 'Clear selection', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Insert table (0)', exact: true })).toBeDisabled();
-  await dialog.getByRole('button', { name: 'Select all displayed', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Select all dates', exact: true }).click();
   await expect(dialog.getByRole('button', { name: 'Insert table (3)', exact: true })).toBeEnabled();
   await dialog.getByRole('checkbox', { name: /HIV Viral Load/ }).uncheck();
   await dialog.getByRole('button', { name: 'Insert table (2)', exact: true }).click();
@@ -126,7 +126,7 @@ test('Laboratory dialog is centered, multi-selects observations and inserts an e
   await expect(page.locator('.tiptap table')).toHaveCount(1);
   await expect(page.locator('.tiptap [data-field-id="hiv.latestVL"] .field-content')).toHaveText('FOCUS');
   const table = page.locator('.tiptap table');
-  await expect(table.locator('th')).toHaveText(['Investigation', 'Result', 'Date']);
+  await expect(table.locator('th')).toHaveText(['Investigation', 'Result', 'Reference range', 'Date']);
   await expect(table.locator('tr')).toHaveCount(3);
   await expect(table).toContainText('CD4');
   await expect(table).toContainText('425 cells/mm³');
@@ -172,7 +172,7 @@ test('Medication History dialog multi-selects across dispensing dates and insert
   await dialog.getByRole('checkbox', { name: /OLDER MEDICATION/ }).check();
   await dialog.getByRole('button', { name: 'Insert table (2)', exact: true }).click();
   const table = page.locator('.tiptap table');
-  await expect(table.locator('th')).toHaveText(['Medication', 'Dispensing date']);
+  await expect(table.locator('th')).toHaveText(['Medication', 'Directions', 'Quantity', 'Dispensing date']);
   await expect(table.locator('tr')).toHaveCount(3);
   await expect(table.locator('tr').nth(1)).toContainText('SYNTHETIC MEDICATION');
   await expect(table.locator('tr').nth(1)).toContainText('20 Nov 2026');

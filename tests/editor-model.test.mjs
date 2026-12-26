@@ -147,9 +147,9 @@ test('generic identification numbers remain unchanged strings in Thai referral o
 });
 test('all eleven original disease/history modules have real content and preserved field bindings',()=>{const disease=Object.values(SECTIONS).filter(s=>s.disease&&s.originalIds.length);assert.equal(disease.length,11);for(const section of disease){const node=buildSection(section.id,'en');const fields=[];walk(node,n=>{if(n.type==='field'){assert.ok(definition(n.attrs.id),n.attrs.id);fields.push(n.attrs.id);}});if(!['hbv','hcvActive','syphilisHistory'].includes(section.id))assert.ok(fields.length,section.id);assert.ok(section.originalIds[0]);}});
 test('ART, OI and independent other medication rows preserve all dosing fields',()=>{
- const doc=make('referral','en',{'art.one.name':'TDF/3TC/DTG','art.one.tablets':'1','art.one.time':'930','oi.tablets':'2','otherMed.one.name':'Fluconazole','otherMed.one.strength':'200 mg','otherMed.one.frequency':'OD','otherMed.one.quantity':'28'},['art','oi','otherMedications']);
+ const doc=make('referral','en',{'art.one.name':'TDF/3TC/DTG','art.one.tablets':'1','art.one.time':'930','oi.details':'TMP/SMX 80/400 mg 1 tab oral OD','otherMed.one.name':'Fluconazole','otherMed.one.strength':'200 mg','otherMed.one.frequency':'OD','otherMed.one.quantity':'28'},['art','oi','otherMedications']);
  for(const [sectionId,kind]of [['art','art'],['otherMedications','otherMed']])appendMedicine(doc,sectionId,medicationRow(kind,'one','en'));
- const text=output(doc);for(const part of ['TDF/3TC/DTG','1 tablet once daily at 09:30','TMX/SMP 80/400 mg','2 tablets once daily','Fluconazole','200 mg','OD','28'])assert.ok(text.includes(part),part);assert.doesNotMatch(text,/N\/A|None specified/);
+ const text=output(doc);for(const part of ['TDF/3TC/DTG','1 tablet once daily at 09:30','Opportunistic infection prophylaxis','The patient is receiving the following medications:','TMP/SMX 80/400 mg 1 tab oral OD','Fluconazole','200 mg','OD','28'])assert.ok(text.includes(part),part);assert.doesNotMatch(text,/TMX\/SMP|N\/A|None specified/);assert.ok(!visibleFields(doc).includes('oi.tablets'));
 });
 for(const language of ['th','en'])test(`ART frequency survives entering or clearing administration time: ${language}`,()=>{
  for(const time of ['','2000','']){
@@ -324,11 +324,15 @@ test('patient identification groups demographics and IDs in three compact paragr
   assert.deepEqual(rows[2],['patient.identificationNumber','patient.passport']);
  }
 });
-test('TMX/SMP additional text exports without the Other prophylaxis label',()=>{
+test('flexible OI prophylaxis uses TMP/SMX terminology and has no hardcoded tablet field',()=>{
  for(const language of ['th','en']){
-  const doc=make('referral',language,{'oi.tablets':'2','oi.details':'Clinician-entered prophylaxis details'},['oi']);
-  assert.match(output(doc),/TMX\/SMP 80\/400 mg/);assert.match(output(doc),/Clinician-entered prophylaxis details/);assert.doesNotMatch(output(doc),/Other prophylaxis:|การป้องกันอื่น/);
-  sessionOf(doc).omitted.push('oi.details');assert.doesNotMatch(output(doc),/Clinician-entered prophylaxis details/);
+  const doc=make('referral',language,{'oi.details':'TMP/SMX 80/400 mg 1 tab oral OD\nFluconazole 400 mg 1 tab oral weekly'},['oi']);
+  const text=output(doc),fields=visibleFields(doc);
+  assert.ok(text.includes(language==='th'?'ยาป้องกันการติดเชื้อฉวยโอกาส (OI prophylaxis)':'Opportunistic infection prophylaxis'));
+  assert.ok(text.includes(language==='th'?'ผู้ป่วยได้รับยาดังต่อไปนี้':'The patient is receiving the following medications:'));
+  assert.ok(text.includes('TMP/SMX 80/400 mg 1 tab oral OD'));assert.ok(text.includes('Fluconazole 400 mg 1 tab oral weekly'));
+  assert.doesNotMatch(text,/TMX\/SMP|Other prophylaxis:|การป้องกันอื่น/);assert.ok(!fields.includes('oi.tablets'));
+  sessionOf(doc).omitted.push('oi.details');assert.doesNotMatch(output(doc),/TMP\/SMX 80\/400 mg/);
  }
 });
 test('the field registry covers every template offering a whole block',()=>{
@@ -378,8 +382,8 @@ test('certificate wording uses the sample, preserves diagnoses and expands tuber
  assert.doesNotMatch(output(make('medical')),/was examined|attended|received treatment/);
 });
 test('partial dates keep grammatical precision and singular quantities are natural',()=>{
- const doc=make('referral','en',{'hiv.diagnosed':'2020','hiv.artStart':'03/2020','hiv.initialCD4':'325','hiv.initialCD4Date':'2026','oi.tablets':'1','pickup.date':'','pickup.days':'1'},['hiv','oi','pickup']);
- const text=output(doc);assert.match(text,/Initial diagnosis recorded in 2020/);assert.match(text,/ART commenced in Mar 2020/);assert.match(text,/measured in 2026/);assert.match(text,/1 tablet once daily/);assert.match(text,/1-day medication supply was provided\./);assert.doesNotMatch(text,/on 2020|01\/03\/2020|1 tablets|1 days/);
+ const doc=make('referral','en',{'hiv.diagnosed':'2020','hiv.artStart':'03/2020','hiv.initialCD4':'325','hiv.initialCD4Date':'2026','oi.details':'TMP/SMX 1 tablet once daily','pickup.date':'','pickup.days':'1'},['hiv','oi','pickup']);
+ const text=output(doc);assert.match(text,/Initial diagnosis recorded in 2020/);assert.match(text,/ART commenced in Mar 2020/);assert.match(text,/measured in 2026/);assert.match(text,/1 tablet once daily/);assert.match(text,/1-day medication supply was provided\./);assert.match(text,/The patient received a 1-day antiretroviral medication supply\./);assert.doesNotMatch(text,/on 2020|01\/03\/2020|1 tablets|1 days/);
  assert.equal(normalise('patient.age',0,'en'),'0');
 });
 test('required travel medicine names and Other details cannot be bypassed by removing their fields',()=>{
@@ -514,10 +518,14 @@ test('inserted HIV and active syphilis start with the requested editable default
  const doc=make('referral','en',{},['hiv','syphilis']),s=sessionOf(doc),date=parseClinicalDate(today()).iso;
  assert.equal(valueOf(s,'pickup.date'),date);assert.equal(valueOf(s,'pickup.days'),'60');assert.equal(s.values['pickup.days'].status,'default');
  assert.equal(valueOf(s,'syphilis.start'),date);assert.equal(valueOf(s,'syphilis.regimen'),'Benzathine');assert.equal(valueOf(s,'syphilis.dose2'),addCalendarDays(date,7));
- assert.ok(visibleFields(doc).includes('pickup.date'));assert.ok(visibleFields(doc).includes('pickup.days'));assert.ok(visibleFields(doc).includes('syphilis.dose3'));
- assert.ok(section(doc,'hiv').content.some(n=>n.type==='clinicalSection'&&n.attrs.id==='pickup'));
+ assert.ok(visibleFields(doc).includes('pickup.date'));assert.ok(visibleFields(doc).includes('pickup.days'));assert.ok(visibleFields(doc).includes('syphilis.dose3'));assert.ok(visibleFields(doc).includes('rpr.result'));
+ assert.ok(section(doc,'hiv').content.some(n=>n.type==='clinicalSection'&&n.attrs.id==='art'));
+ assert.ok(!section(doc,'hiv').content.some(n=>n.type==='clinicalSection'&&n.attrs.id==='pickup'));
+ assert.ok(section(doc,'syphilis').content.some(n=>n.type==='clinicalSection'&&n.attrs.id==='rpr'));
+ assert.match(output(doc),/The patient last collected antiretroviral medication on \d{2} [A-Z][a-z]{2} 2026 and received a 60-day supply\./);
  const existing=make('referral','en',{'pickup.date':'09/10/2026','pickup.days':'30','syphilis.start':'06/06/2026','syphilis.regimen':'Doxycycline2Weeks'},['hiv','syphilis']);
  assert.equal(valueOf(sessionOf(existing),'pickup.days'),'30');assert.equal(valueOf(sessionOf(existing),'syphilis.regimen'),'Doxycycline2Weeks');assert.doesNotMatch(output(existing),/Injection schedule/);
+ assert.match(output(existing),/The patient last collected antiretroviral medication on 09 Oct 2026 and received a 30-day supply\./);
 });
 test('custom purpose is inline, required only when selected, and omitted purposes yield a complete summary introduction',()=>{
  let doc=make('referral','en',{'referral.purposes':['custom']});assert.ok(validateDocument(doc).some(e=>e.id==='referral.customPurpose'));
@@ -553,7 +561,7 @@ test('template insertion points match the simplified document controls',()=>{
  const referral=points('referral');assert.deepEqual(referral.map(n=>n.attrs.id),['clinical','closing','enclosures']);assert.deepEqual(referral.find(n=>n.attrs.id==='closing').attrs.allowed,['admission','financial']);
  const medical=points('medical').find(n=>n.attrs.id==='clinical');assert.deepEqual(medical.attrs.allowed,['examination','leave','syphilisTreatment','tbTreatment']);
  assert.deepEqual(points('medication').map(n=>n.attrs.id),['medicine:travelMedications']);assert.deepEqual(points('freeform'),[]);
- assert.deepEqual(SECTIONS.oi.labels,['TMX/SMP 80/400 mg','TMX/SMP 80/400 mg']);
+ assert.deepEqual(SECTIONS.oi.labels,['ยาป้องกันการติดเชื้อฉวยโอกาส (OI prophylaxis)','Opportunistic infection prophylaxis']);
 });
 for(const language of ['th','en'])test(`latest laboratory results is an editable, omittable default field: ${language}`,()=>{
  const doc=make('referral',language),s=sessionOf(doc),expected=language==='th'?'ผลตรวจทางห้องปฏิบัติการล่าสุด':'Latest laboratory results';

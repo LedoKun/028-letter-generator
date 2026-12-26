@@ -24,7 +24,7 @@ test('one Clear Form action and on-demand blob preview replace the old form acti
 });
 test('all eleven original disease choices, independent medications and pick-up are available',async()=>{
  const {SECTIONS,buildSection}=await import('../public/editor/templates.mjs');assert.equal(Object.values(SECTIONS).filter(s=>s.disease&&s.originalIds.length).length,11);
- for(const id of ['art','oi','pickup','otherMedications','admission','lab','attachments'])assert.ok(SECTIONS[id]);const {walk}=await import('../public/editor/model.mjs');let pickup=false;walk(buildSection('hiv','en'),n=>{if(n.type==='clinicalSection'&&n.attrs.id==='pickup')pickup=true;});assert.ok(pickup);assert.equal(SECTIONS.notes,undefined);
+ for(const id of ['art','oi','pickup','otherMedications','admission','lab','attachments'])assert.ok(SECTIONS[id]);assert.ok(SECTIONS.pickup.legacy);const {walk}=await import('../public/editor/model.mjs');const hiv=buildSection('hiv','en');let art=false,pickup=false;walk(hiv,n=>{if(n.type==='clinicalSection'&&n.attrs.id==='art')art=true;if(n.type==='clinicalSection'&&n.attrs.id==='pickup')pickup=true;});assert.ok(art);assert.ok(!pickup);assert.equal(SECTIONS.notes,undefined);
 });
 test('Tailwind source owns the document canvas and persistent placeholder styles',()=>{
  const source=read('tailwind.css'),output=read('public/css/style.css');for(const css of ['document-surface','clinical-field','page-spacer','official-header','editor-toolbar','shortcuts-table']){assert.ok(source.includes(css));assert.ok(output.includes(css));}

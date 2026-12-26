@@ -78,7 +78,7 @@ export function toPdf(doc) {
    const sizes=Array.from({length:columns},(_,i)=>weights[i]||100),total=sizes.reduce((sum,width)=>sum+width,0);
    const widths=sizes.map(width=>weights.length?`${width/total*100}%`:'*');
    const headerRows=children[0]?.content?.every(cell=>cell.type==='tableHeader')?1:0;
-   return applyId(node,[{table:{headerRows,widths,body:body.map(row=>Array.from({length:columns},(_,i)=>row[i]||{text:''}))},margin:[0,4,0,5]}]);
+   return applyId(node,[{table:{headerRows,widths,body:body.map(row=>Array.from({length:columns},(_,i)=>row[i]||{text:''}))},layout:{hLineWidth:()=>0.5,vLineWidth:()=>0.5,hLineColor:()=>'#91a7b2',vLineColor:()=>'#91a7b2',paddingLeft:()=>3,paddingRight:()=>3,paddingTop:()=>2,paddingBottom:()=>2},margin:[0,4,0,5]}]);
   }
   if(node.type==='pageBreak')return [{text:'',pageBreak:'before'}];
   if(['paragraph','heading'].includes(node.type)) {
@@ -101,7 +101,8 @@ export function toPdf(doc) {
    return applyId(node,[{[node.type==='bulletList'?'ul':'ol']:items,margin:[12,0,0,2],...(node.type==='orderedList'?{start:node.attrs?.start||1}:{})}]);
   }
   if(node.type==='clinicalSection'||node.type==='clinicalGroup') {
-   if(node.attrs.id==='art'){const item=children.find(child=>child.type==='bulletList')?.content?.[0];if(item&&!hasManualContent(node)&&!meaningful(blocks(item.content.slice(1),true)))return [];}
+   if(node.attrs.id==='art'){const item=children.find(child=>child.type==='bulletList')?.content?.[0];const hasSupply=printableField('pickup.date',session)||printableField('pickup.days',session);if(item&&!hasSupply&&!hasManualContent(node)&&!meaningful(blocks(item.content.slice(1),true)))return [];}
+   if(node.attrs.id==='oi'&&!printableField('oi.details',session)&&!hasManualContent(node))return [];
    const output=blocks(children,inList),body=blocks(children.filter(c=>c.type!=='heading'),inList);
    if(node.type==='clinicalGroup'&&node.attrs.id==='signature'&&[4,5].includes(children.length)&&children.every(child=>child.type==='paragraph')&&output.flatMap(n=>n.text||[]).map(run=>run.text).join('').length<400)return applyId(node,[{stack:output,unbreakable:true}]);
    const result=meaningful(body)||(node.attrs.diagnosis||children.some(child=>child.type==='heading'&&supported(child)&&hasManualContent(child)))&&meaningful(output)?applyId(node,output):[];

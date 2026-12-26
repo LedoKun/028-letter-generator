@@ -22,8 +22,8 @@ export function conditionActive(condition, session) {
   if (op === 'equals') return v === expected;
   if (op === 'notEquals') return v !== expected;
   if (op === 'oneOf') return expected.includes(v);
-  if (op === 'contains') return Array.isArray(v) && v.includes(expected);
-  if (op === 'notContains') return !Array.isArray(v) || !v.includes(expected);
+  if (op === 'contains') return typeof v === 'string' ? v.includes(expected) : Array.isArray(v) && v.includes(expected);
+  if (op === 'notContains') return typeof v === 'string' ? !v.includes(expected) : !Array.isArray(v) || !v.includes(expected);
   if (op === 'fieldEmpty') {
     const cid = canonicalFieldId(id);
     return !v || (Array.isArray(v) && !v.length) || session.omitted.includes(cid) || (session.availableFields && !session.availableFields.includes(cid) && !session.converted?.includes(cid));

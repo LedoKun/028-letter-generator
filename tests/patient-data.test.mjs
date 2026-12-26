@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { patientImportValues, validateSnapshot, fetchSnapshot } from '../public/editor/patient-data.mjs';
-import { validateTemplate } from '../public/editor/template-store.mjs';
+import { validateTemplate, migratedTemplateId, templateDocumentType } from '../public/editor/template-store.mjs';
 import { getSchema } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { TextStyle, FontSize } from '@tiptap/extension-text-style';
@@ -77,12 +77,35 @@ test('percent-only CD4 selections populate percentage date without inventing a c
   assert.equal(values['hiv.latestCD4PercentDate'], '2026-11-20');
 });
 
-test('RPR values containing a titer are left for manual clinician entry', () => {
+test('RPR original result with a documented titer is preserved without duplicating the manual titer', () => {
   const raw = snapshot();
   raw.laboratory.selected = { rpr: { value: 'Reactive (1:32)', date: '2026-11-20' } };
   const values = patientImportValues(validateSnapshot(raw, '1234/65-28'), 'en');
-  assert.equal(values['rpr.result'], undefined);
+  assert.equal(values['rpr.result'], 'Reactive (1:32)');
+  assert.equal(values['rpr.date'], '2026-11-20');
   assert.equal(values['rpr.titer'], undefined);
+});
+
+test('TB and positive CrAg selections map into existing clinical fields with language-aware dates', () => {
+  const raw = snapshot();
+  raw.laboratory.selected = {
+    tb_afb: { value: '2+', date: '2026-09-01' },
+    tb_xpert: { value: 'MTB detected', date: '2026-09-01' },
+    tb_culture: { value: 'Positive', date: '2026-09-01' },
+    tb_dst: { value: 'Rifampicin susceptible', date: '2026-09-01' },
+    tb_lpa: { value: 'MTB detected', date: '2026-09-01' },
+    crag: { value: 'Positive', date: '2026-09-02' },
+  };
+  const english = patientImportValues(validateSnapshot(raw, '1234/65-28'), 'en');
+  assert.equal(english['tbActive.afb'], '01 Sep 2026: 2+');
+  assert.equal(english['tbActive.xpert'], '01 Sep 2026: MTB detected');
+  assert.equal(english['tbActive.culture'], '01 Sep 2026: Positive');
+  assert.equal(english['tbActive.dst'], '01 Sep 2026: Rifampicin susceptible');
+  assert.equal(english['tbActive.lpa'], '01 Sep 2026: MTB detected');
+  assert.equal(english['crag.date'], '2026-09-02');
+  const thai = patientImportValues(validateSnapshot(raw, '1234/65-28'), 'th');
+  assert.equal(thai['tbActive.afb'], '01 ก.ย. 2569: 2+');
+  assert.equal(thai['crag.date'], '2026-09-02');
 });
 
 test('snapshot validation requires the authoritative laboratory contract and rejects malformed records', () => {
@@ -126,13 +149,21 @@ test('validateTemplate enforces schema, rejects sessionData/bad fields and prese
   ]);
   const sessionNode = createDocument('referral').content[0];
   const valid = {
-    schemaVersion: 1, id: 'custom-1', name: 'Follow-up', baseTemplate: 'freeform', language: 'en',
+    schemaVersion: 1, id: 'custom-1', name: 'Follow-up', documentType: 'freeform', language: 'en',
     createdAt: '2026-12-26T00:00:00.000Z', updatedAt: '2026-12-26T01:00:00.000Z',
     document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Reusable text' }] }] },
   };
   const cleaned = await validateTemplate(valid, schema, sessionNode);
   assert.equal(cleaned.createdAt, '2026-12-26T00:00:00.000Z');
   assert.equal(cleaned.updatedAt, '2026-12-26T01:00:00.000Z');
+  assert.equal(cleaned.documentType, 'freeform');
+  assert.equal(cleaned.baseTemplate, undefined);
+  const legacy = await validateTemplate({ ...valid, baseTemplate: 'freeform', documentType: undefined }, schema, sessionNode);
+  assert.equal(legacy.documentType, 'freeform');
+  assert.equal(legacy.document.content[0].content[0].text, 'Reusable text');
+  assert.equal(templateDocumentType({ baseTemplate: 'medical' }), 'medical');
+  assert.equal(migratedTemplateId({ id: 'builtin-referral-th' }), 'custom-referral-th');
+  assert.equal(migratedTemplateId({ id: 'custom-1' }), 'custom-1');
   await assert.rejects(() => validateTemplate({ ...valid, document: { type: 'doc', content: [sessionNode] } }, schema, sessionNode));
   await assert.rejects(() => validateTemplate({ ...valid, document: { type: 'doc', content: [{ type: 'field', attrs: { id: 'unknown.field' } }] } }, schema, sessionNode));
   await assert.rejects(() => validateTemplate({ ...valid, document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 123 }] }] } }, schema, sessionNode));

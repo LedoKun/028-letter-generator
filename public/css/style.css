@@ -922,9 +922,6 @@
   font-size: 9px;
   color: #91b0c0;
 }
-.document-language {
-  font-size: 12px !important;
-}
 @media (max-width:1050px) {
   .main-left {
     width: 100%;
@@ -1459,7 +1456,7 @@
 .tiptap th, .tiptap td {
   position: relative;
   border: 1px solid #91a7b2;
-  padding: 3pt 4pt;
+  padding: 2pt 3pt;
   vertical-align: top;
   overflow-wrap: anywhere;
 }
@@ -1940,6 +1937,171 @@
   padding: 0;
   font-size: 16px;
   line-height: 1;
+}
+.editor-toolbar button,.editor-toolbar select,.editor-toolbar input:not([type=range]) {
+  font-family: 'Sarabun',sans-serif;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: normal;
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+.editor-toolbar button,.editor-toolbar select {
+  height: 36px;
+  min-height: 36px;
+}
+.editor-toolbar select {
+  padding: 0 9px;
+}
+.main-left {
+  gap: 8px;
+}
+.format-tools {
+  gap: 2px;
+}
+.main-actions {
+  gap: 2px;
+}
+.template-mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.template-mode-status {
+  font-size: 13px;
+  font-weight: 600;
+  color: #173f4b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+}
+.template-mode-bar button {
+  height: 36px;
+  min-height: 36px;
+  padding: 0 9px;
+  font-size: 13px;
+}
+.template-context {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: #57727e;
+}
+.template-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 46vh;
+  overflow: auto;
+}
+.template-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px solid #edf1f3;
+}
+.template-item.is-active {
+  background: #eef7f9;
+  border-radius: 6px;
+  padding: 6px;
+}
+.template-item .template-select {
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
+  height: auto;
+  min-height: 30px;
+  padding: 4px 6px;
+  font-size: 13px;
+  border-color: transparent;
+  background: transparent;
+}
+.template-item .template-select:hover {
+  background: #e3f1f5;
+}
+.template-active {
+  color: #176879;
+  font-weight: 700;
+  font-size: 13px;
+}
+.template-meta {
+  grid-column: 1;
+  font-size: 11px;
+  color: #65818c;
+}
+.template-actions {
+  grid-column: 1/-1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.template-actions button {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 11px;
+}
+.template-heading {
+  margin: 8px 0 2px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: #57727e;
+}
+.template-menu-actions {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid #edf1f3;
+}
+.template-menu-hint {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: #65818c;
+}
+.editor-dropdown label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.editor-dropdown input:not([type=checkbox]) {
+  width: 100%;
+  border: 1px solid #b6cbd3;
+  border-radius: 6px;
+  padding: 7px 9px;
+  font: inherit;
+}
+.reference-dialog .reference-group-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.reference-dialog .patient-reference-results h3 {
+  margin: 5px 0 2px;
+  font-size: 13px;
+}
+.reference-dialog .patient-reference-results section + section {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid #edf1f3;
+}
+.reference-dialog .reference-list {
+  margin: 0 0 4px;
+}
+.reference-dialog .reference-list .field-choice {
+  padding: 4px 4px;
+  gap: 1px 8px;
+}
+.reference-dialog .reference-list .field-choice small {
+  line-height: 1.25;
 }
 @property --tw-rotate-x {
   syntax: "*";

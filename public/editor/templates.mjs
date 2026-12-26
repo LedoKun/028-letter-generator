@@ -117,7 +117,7 @@ const names = {
   tpt: ['Tuberculosis Preventive Treatment (TPT)', 'Tuberculosis Preventive Treatment (TPT)'],
   otherHistory: ['Other Medical History', 'Other Medical History'],
   art: ['สูตรยา ART ปัจจุบัน', 'Current ART regimen'],
-  oi: ['TMX/SMP 80/400 mg', 'TMX/SMP 80/400 mg'],
+  oi: ['ยาป้องกันการติดเชื้อฉวยโอกาส (OI prophylaxis)', 'Opportunistic infection prophylaxis'],
   pickup: ['การรับยาครั้งล่าสุดและจำนวนวันที่ยาครอบคลุม', 'Last Medication Pick-up / Supply'],
   otherMedications: ['รายการยาอื่น ๆ', 'Other Medications'],
   admission: ['ขอพิจารณารับไว้รักษาในโรงพยาบาล', 'Hospital Admission Request'],
@@ -162,7 +162,7 @@ export const SECTIONS = Object.fromEntries(Object.entries(names).map(([id, label
         ? ['referral', 'freeform']
         : ['referral'],
   disease: ['hiv', 'syphilis', 'mpox', 'hbv', 'hcvActive', 'syphilisHistory', 'hcvHistory', 'tbHistory', 'tptCompleted', 'tptOngoing', 'otherHistory', 'tbActive', 'crag', 'cmvr', 'tpt'].includes(id),
-  legacy: ['tptCompleted', 'tptOngoing'].includes(id),
+  legacy: ['tptCompleted', 'tptOngoing', 'pickup'].includes(id),
   closing: ['admission', 'financial', 'attachments', 'lab'].includes(id),
 }]));
 
@@ -243,8 +243,7 @@ export function buildSection(id, language) {
         ], null, null, { th: '', en: '.' }),
       ]),
       buildSection('art', language),
-      insertionPoint('hiv.optional', 'Add TMX/SMP 80/400 mg', 'section', 'hiv', ['oi']),
-      buildSection('pickup', language)
+      insertionPoint('hiv.optional', 'Add OI prophylaxis', 'section', 'hiv', ['oi'])
     );
   } else if (id === 'syphilis') {
     const startLine = dateLine('syphilis.start', 'เริ่มการรักษาโรคซิฟิลิสเมื่อวันที่ ', 'Treatment for syphilis commenced on ', 'เริ่มการรักษาเมื่อ ', 'Treatment commenced in ');
@@ -261,13 +260,14 @@ export function buildSection(id, language) {
     // The first scheduled dose is the treatment start date so schedule recalculation stays editable.
     const schedule = [1, 2, 3].map((n) => line(n === 1 ? 'syphilis.start' : `syphilis.dose${n}`, `เข็มที่ ${n} วันที่ `, `Dose ${n}: `));
     for (const dose of schedule) content.push({ ...dose, attrs: { ...dose.attrs, condition: ['equals', 'syphilis.regimen', 'Benzathine'] } });
+    content.push(buildSection('rpr', language));
   } else if (id === 'rpr') {
     content.push(
       P([
         G('rpr.result', [
           B('RPR ', 'RPR: '),
           F('rpr.result'),
-          G('rpr.titer', [T(' (1:', ' (1:'), F('rpr.titer'), T(')', ')')]),
+          G('rpr.titer', [T(' (1:', ' (1:'), F('rpr.titer'), T(')', ')')], ['notContains', 'rpr.result', '1:']),
           G('rpr.date', [T(' (', ' ('), F('rpr.date'), T(')', ')')]),
         ]),
       ])
@@ -365,8 +365,9 @@ export function buildSection(id, language) {
     content.push(P([G('history.other', [F('history.other')])]));
   } else if (id === 'oi') {
     content.push(
-      P([G('oi.tablets', [T('ผู้ป่วยได้รับ TMX/SMP 80/400 mg ', 'The patient receives TMX/SMP 80/400 mg, '), F('oi.tablets'), Q('oi.tablets', ' เม็ด วันละ 1 ครั้ง เพื่อป้องกันการติดเชื้อฉวยโอกาส', ' tablet once daily for OI prophylaxis.', ' tablets once daily for OI prophylaxis.')])]),
-      P([G('oi.details', [F('oi.details')])])
+      P([B(...SECTIONS.oi.labels)]),
+      P([T('ผู้ป่วยได้รับยาดังต่อไปนี้', 'The patient is receiving the following medications:')]),
+      { type: 'bulletList', content: [{ type: 'listItem', content: [P([G('oi.details', [F('oi.details')])])] }] }
     );
   } else if (id === 'pickup') {
     content.push(
@@ -379,6 +380,10 @@ export function buildSection(id, language) {
         type: 'bulletList',
         content: [{ type: 'listItem', content: [P([B(...SECTIONS[id].labels)], { role: 'sectionLabel' }), insertionPoint('medicine:' + id, 'Add medicine', 'medicine', id)] }],
       });
+      content.push(
+        P([G('pickup.date', [T('ผู้ป่วยรับยาต้านไวรัสครั้งล่าสุดเมื่อวันที่ ', 'The patient last collected antiretroviral medication on '), F('pickup.date'), G('pickup.days', [T(' โดยได้รับยาเพียงพอสำหรับ ', ' and received a '), F('pickup.days'), T(' วัน', '-day supply')])], null, null, { th: '', en: '.' })]),
+        P([G('pickup.days', [T('ผู้ป่วยได้รับยาต้านไวรัสเพียงพอสำหรับ ', 'The patient received a '), F('pickup.days'), T(' วัน', '-day antiretroviral medication supply')], ['fieldEmpty', 'pickup.date'], null, { th: '', en: '.' })])
+      );
     } else {
       heading();
       content.push(insertionPoint('medicine:' + id, 'Add medicine', 'medicine', id));
@@ -427,7 +432,7 @@ export function buildSection(id, language) {
           P([B(...SECTIONS[id].labels)], id === 'otherHistory' ? { role: 'sectionLabel', guard: ['history.other'] } : { role: 'sectionLabel' }),
           ...bullets(content),
         ]
-      : ['oi', 'pickup', 'rpr', 'labResults'].includes(id)
+      : ['pickup', 'rpr', 'labResults'].includes(id)
         ? bullets(content)
         : content.length
           ? content

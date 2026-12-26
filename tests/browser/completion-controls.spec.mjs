@@ -25,18 +25,19 @@ for(const language of ['th','en']){
   await logo.evaluate(image=>image.decode());const dimensions=await logo.evaluate(image=>({height:image.getBoundingClientRect().height,width:image.getBoundingClientRect().width,naturalWidth:image.naturalWidth,naturalHeight:image.naturalHeight}));
   expect(dimensions.height).toBeCloseTo(223*1182/5300*96/72,1);expect(dimensions.width/dimensions.height).toBeCloseTo(800/202,2);expect(dimensions.naturalWidth).toBe(800);expect(dimensions.naturalHeight).toBe(202);
  });
- test(`TMX/SMP menu adds the block, hides its insertion point and restores entered values: ${language}`,async({page})=>{
+ test(`OI prophylaxis menu adds the block, hides its insertion point and restores entered values: ${language}`,async({page})=>{
   await open(page,language);await page.evaluate(()=>clinical.addSections(['hiv']));await insertBlocks(page,['oi'],'hiv.optional');
-  await expect(page.locator('[data-section-id="hiv"] [data-section-id="oi"]')).toHaveCount(1);await expect(menu(page)).toHaveCount(0);expect(await active(page)).toBe('oi.tablets');await expect(point(page,'hiv.optional')).toBeHidden();
+  await expect(page.locator('[data-section-id="hiv"] [data-section-id="oi"]')).toHaveCount(1);await expect(menu(page)).toHaveCount(0);expect(await active(page)).toBe('oi.details');await expect(point(page,'hiv.optional')).toBeHidden();
   await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('[data-section-id="oi"]')).toHaveCount(0);await expect(point(page,'hiv.optional')).toBeVisible();
-  await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(point(page,'hiv.optional')).toBeHidden();await page.evaluate(()=>clinical.setValue('oi.tablets','2'));
-  await removeSection(page,'oi');await expect(point(page,'hiv.optional')).toBeVisible();await insertBlocks(page,['oi'],'hiv.optional');await expect(field(page,'oi.tablets').locator('.field-content')).toHaveText('2');await expect(menu(page)).toHaveCount(0);
-  await page.keyboard.press('Shift+Tab');await expect(point(page,'medicine:art')).toBeFocused();await page.keyboard.press('Tab');expect(await active(page)).toBe('oi.tablets');
+  await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(point(page,'hiv.optional')).toBeHidden();await page.evaluate(()=>clinical.setValue('oi.details','TMP/SMX 80/400 mg 1 tab oral OD'));
+  await removeSection(page,'oi');await expect(point(page,'hiv.optional')).toBeVisible();await insertBlocks(page,['oi'],'hiv.optional');await expect(field(page,'oi.details').locator('.field-content')).toHaveText('TMP/SMX 80/400 mg 1 tab oral OD');await expect(menu(page)).toHaveCount(0);
+  await page.keyboard.press('Shift+Tab');expect(await active(page)).toBe('pickup.days');await page.keyboard.press('Tab');expect(await active(page)).toBe('oi.details');
  });
- test(`Tab visits TMX/SMP without insertion; slash and Enter insert: ${language}`,async({page})=>{
-  await open(page,language);await page.evaluate(()=>clinical.addSections(['hiv']));await field(page,'hiv.latestVLDate').click();await page.keyboard.press('Tab');await page.keyboard.press('Tab');
+ test(`Tab visits OI prophylaxis without insertion; slash and Enter insert: ${language}`,async({page})=>{
+  await open(page,language);await page.evaluate(()=>clinical.addSections(['hiv']));await field(page,'hiv.latestVLDate').click();
+  for(let step=0;step<8;step++){await page.keyboard.press('Tab');if(await page.evaluate(()=>document.activeElement?.closest?.('[data-insertion-point]')?.dataset.insertionPoint)==='hiv.optional')break;}
   await expect(point(page,'hiv.optional')).toBeFocused();await expect(menu(page)).toHaveCount(0);await expect(page.locator('[data-section-id="oi"]')).toHaveCount(0);
-  await page.keyboard.press('Tab');expect(await active(page)).toBe('pickup.date');await page.keyboard.press('Shift+Tab');await page.keyboard.press('/');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');expect(await active(page)).toBe('oi.tablets');await expect(point(page,'hiv.optional')).toBeHidden();
+  await page.keyboard.press('/');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');expect(await active(page)).toBe('oi.details');await expect(point(page,'hiv.optional')).toBeHidden();
  });
  test(`all diagnoses hide their Add button; removal and Undo restore availability: ${language}`,async({page})=>{
   await open(page,language);await selectAll(page,'clinical');await expect(point(page,'clinical')).toBeHidden();expect(await active(page)).toBe('hiv.napId');

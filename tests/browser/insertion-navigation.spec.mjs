@@ -45,7 +45,7 @@ test('medical-certificate insertion is reachable by Tab and opens the inserted e
 });
 test('Tab visits medicine commands without adding rows; Enter adds and focuses a medicine',async({page})=>{
  await open(page);await page.evaluate(()=>clinical.addSections(['hiv']));await field(page,'hiv.latestVLDate').click();await page.keyboard.press('Tab');await expect(point(page,'medicine:art')).toBeFocused();await expect(page.locator('[data-kind="art"]')).toHaveCount(0);
- await page.keyboard.press('Tab');await expect(point(page,'hiv.optional')).toBeFocused();await page.keyboard.press('Shift+Tab');await expect(point(page,'medicine:art')).toBeFocused();await page.keyboard.press('/');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+ await page.keyboard.press('Tab');expect(await active(page)).toBe('pickup.date');await page.keyboard.press('Tab');expect(await active(page)).toBe('pickup.days');await page.keyboard.press('Tab');await expect(point(page,'hiv.optional')).toBeFocused();await page.keyboard.press('Shift+Tab');expect(await active(page)).toBe('pickup.days');await page.keyboard.press('Shift+Tab');expect(await active(page)).toBe('pickup.date');await page.keyboard.press('Shift+Tab');await expect(point(page,'medicine:art')).toBeFocused();await page.keyboard.press('/');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
  await expect(page.locator('[data-kind="art"]')).toHaveCount(1);expect(await active(page)).toMatch(/^art\..*\.name$/);await page.keyboard.press('ArrowDown');await page.keyboard.press('Tab');expect(await active(page)).toMatch(/^art\..*\.tablets$/);
 });
 test('Escape and a search with no results close insertion menus without modifying the document',async({page})=>{

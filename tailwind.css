@@ -20,7 +20,7 @@
 .official-header>div{line-height:1.4;padding-bottom:2pt}.official-header strong{font-size:8.5pt}
 .official-header>div,.official-header strong{font-size:7.5pt}.official-footer{font-size:6.5pt}.editor-dropdown .dialog-actions{margin-top:8px}.editor-dropdown .catalogue-search{padding:6px 10px}.editor-app dialog{margin:auto}
 /* The interface is English; document prose and values retain the chosen letter language. */
-.main-tools{position:relative;justify-content:space-between;align-items:center;min-height:44px}.main-left,.main-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.main-left{flex:1 1 auto;min-width:0}.main-actions{margin-left:auto}.document-name{margin:0 0 0 6px;font-size:12px;max-width:230px}.toolbar-brand{margin-left:auto;display:flex;align-items:center;gap:8px;pointer-events:none;white-space:nowrap}.toolbar-brand img{width:26px;height:26px;border-radius:5px}.toolbar-brand strong{display:block;font-size:11px;letter-spacing:.05em;color:#d8edf4}.toolbar-brand small{display:block;font-size:9px;color:#91b0c0}.document-language{font-size:12px!important}@media(max-width:1050px){.main-left{width:100%}.document-name{width:auto;order:0}.main-actions{margin-left:0}}
+.main-tools{position:relative;justify-content:space-between;align-items:center;min-height:44px}.main-left,.main-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.main-left{flex:1 1 auto;min-width:0}.main-actions{margin-left:auto}.document-name{margin:0 0 0 6px;font-size:12px;max-width:230px}.toolbar-brand{margin-left:auto;display:flex;align-items:center;gap:8px;pointer-events:none;white-space:nowrap}.toolbar-brand img{width:26px;height:26px;border-radius:5px}.toolbar-brand strong{display:block;font-size:11px;letter-spacing:.05em;color:#d8edf4}.toolbar-brand small{display:block;font-size:9px;color:#91b0c0}@media(max-width:1050px){.main-left{width:100%}.document-name{width:auto;order:0}.main-actions{margin-left:0}}
 .editor-app,.tiptap,.official-header>div,.official-footer{font-family:'Sarabun',sans-serif}.editor-app{font-size:15px}.tiptap{font-size:10pt;line-height:1.4}.tiptap h1{font-size:16pt;text-align:center;margin-bottom:5pt}.tiptap h2{font-size:10pt}.official-header>div{font-size:6.5pt;line-height:1.4}.official-header strong{font-size:9pt}.official-footer{font-size:6.5pt}.template-home h1{font-family:'Sarabun',sans-serif}.picture-node{margin:8pt 0;max-width:100%;text-align:center}.picture-node img{display:block;width:auto;height:auto;max-width:100%;max-height:calc(233mm - 16pt);margin:0 auto}.picture-node.ProseMirror-selectednode{outline:2px solid #7bcde1;outline-offset:3px}.picture-caption{font-size:10pt;margin-top:4pt}.image-tools input{width:100%;border:1px solid #3b515f;padding:6px;border-radius:4px}
 .official-header img{background:#fff}
 
@@ -111,7 +111,7 @@
 
 .tiptap .tableWrapper { max-width: 100%; overflow-x: auto; }
 .tiptap table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 4pt 0 5pt; }
-.tiptap th, .tiptap td { position: relative; border: 1px solid #91a7b2; padding: 3pt 4pt; vertical-align: top; overflow-wrap: anywhere; }
+.tiptap th, .tiptap td { position: relative; border: 1px solid #91a7b2; padding: 2pt 3pt; vertical-align: top; overflow-wrap: anywhere; }
 .tiptap th { font-weight: 700; background: #edf2f4; }
 .tiptap thead > .page-spacer, .tiptap tbody > .page-spacer { display: table-row; }
 .tiptap .column-resize-handle { position: absolute; inset: 0 -2px 0 auto; width: 4px; background: #176879; pointer-events: none; }
@@ -211,3 +211,36 @@
 .toast strong{font-weight:700;text-align:left}
 .toast p{grid-column:1;margin:0;font-size:12px;color:#4b626d;text-align:left}
 .toast .toast-dismiss{grid-column:2;grid-row:1/3;align-self:start;width:28px;min-width:28px!important;height:28px!important;min-height:28px!important;padding:0;font-size:16px;line-height:1}
+
+
+/* Audit 015: shared toolbar typography, template workflow, compact reference windows and tables. */
+.editor-toolbar button,.editor-toolbar select,.editor-toolbar input:not([type=range]){font-family:'Sarabun',sans-serif;font-size:13px;font-weight:400;line-height:normal;box-sizing:border-box;vertical-align:middle}
+.editor-toolbar button,.editor-toolbar select{height:36px;min-height:36px}
+.editor-toolbar select{padding:0 9px}
+.main-left{gap:8px}
+.format-tools{gap:2px}
+.main-actions{gap:2px}
+.template-mode-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.template-mode-status{font-size:13px;font-weight:600;color:#173f4b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.template-mode-bar button{height:36px;min-height:36px;padding:0 9px;font-size:13px}
+.template-context{margin:0 0 8px;font-size:12px;color:#57727e}
+.template-menu{display:flex;flex-direction:column;gap:2px;max-height:46vh;overflow:auto}
+.template-item{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;padding:6px 0;border-bottom:1px solid #edf1f3}
+.template-item.is-active{background:#eef7f9;border-radius:6px;padding:6px}
+.template-item .template-select{width:100%;text-align:left;justify-content:flex-start;height:auto;min-height:30px;padding:4px 6px;font-size:13px;border-color:transparent;background:transparent}
+.template-item .template-select:hover{background:#e3f1f5}
+.template-active{color:#176879;font-weight:700;font-size:13px}
+.template-meta{grid-column:1;font-size:11px;color:#65818c}
+.template-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px;margin-top:2px}
+.template-actions button{height:30px;min-height:30px;padding:0 8px;font-size:11px}
+.template-heading{margin:8px 0 2px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:#57727e}
+.template-menu-actions{margin-top:8px;padding-top:6px;border-top:1px solid #edf1f3}
+.template-menu-hint{margin:8px 0 0;font-size:11px;color:#65818c}
+.editor-dropdown label{display:grid;gap:4px;font-size:12px}
+.editor-dropdown input:not([type=checkbox]){width:100%;border:1px solid #b6cbd3;border-radius:6px;padding:7px 9px;font:inherit}
+.reference-dialog .reference-group-header{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer}
+.reference-dialog .patient-reference-results h3{margin:5px 0 2px;font-size:13px}
+.reference-dialog .patient-reference-results section + section{margin-top:6px;padding-top:5px;border-top:1px solid #edf1f3}
+.reference-dialog .reference-list{margin:0 0 4px}
+.reference-dialog .reference-list .field-choice{padding:4px 4px;gap:1px 8px}
+.reference-dialog .reference-list .field-choice small{line-height:1.25}

@@ -1,4 +1,5 @@
 import { isIsoClinicalDate, isMaskedValue } from './clinical-rules.mjs';
+import { displayDate } from './dates.mjs';
 
 const sectionStatus = new Set(['complete', 'partial', 'unavailable', 'unrequested']);
 const text = (value, limit) => typeof value === 'string' && value.length <= limit;
@@ -17,6 +18,12 @@ const LAB_FIELDS = {
   anti_hbs: { value: 'lab.antiHbs', date: 'lab.antiHbsDate' },
   anti_hcv: { value: 'lab.antiHcv', date: 'lab.antiHcvDate' },
   hcv_ag: { value: 'lab.hcvAg', date: 'lab.hcvAgDate' },
+  tb_afb: { value: 'tbActive.afb', date: 'tbActive.afb', combined: true },
+  tb_xpert: { value: 'tbActive.xpert', date: 'tbActive.xpert', combined: true },
+  tb_culture: { value: 'tbActive.culture', date: 'tbActive.culture', combined: true },
+  tb_dst: { value: 'tbActive.dst', date: 'tbActive.dst', combined: true },
+  tb_lpa: { value: 'tbActive.lpa', date: 'tbActive.lpa', combined: true },
+  crag: { date: 'crag.date' },
 };
 
 function selectedEntry(entry) {
@@ -136,7 +143,7 @@ export function demographics(patient) {
 }
 
 // PatientData is authoritative for laboratory selection; this only maps selected values into document fields.
-export function patientImportValues(snapshot, _language = 'en') {
+export function patientImportValues(snapshot, language = 'en') {
   const values = {};
   const selected = snapshot?.laboratory?.selected;
   if (selected) {
@@ -144,11 +151,18 @@ export function patientImportValues(snapshot, _language = 'en') {
     applyCd4(values, selected.latest_cd4, 'latest');
     for (const [key, fields] of Object.entries(LAB_FIELDS)) {
       const entry = selected[key];
-      if (!entry || typeof entry.value !== 'string' || !entry.value.trim()) continue;
-      if (key === 'rpr' && /\b1\s*:/.test(entry.value)) continue;
-      values[fields.value] = entry.value;
+      if (!entry) continue;
+      if (fields.combined) {
+        const result = [entry.value, entry.unit].filter(value => typeof value === 'string' && value.trim()).join(' ');
+        if (!result.trim()) continue;
+        values[fields.value] = [entry.date ? displayDate(entry.date, language) : '', result].filter(Boolean).join(': ');
+        continue;
+      }
+      if (typeof entry.value === 'string' && entry.value.trim() && fields.value) {
+        values[fields.value] = entry.value;
+        if (fields.unit) values[fields.unit] = entry.unit || '';
+      }
       if (fields.date && entry.date) values[fields.date] = entry.date;
-      if (fields.unit) values[fields.unit] = entry.unit || '';
     }
   }
   return { ...values, ...demographics(snapshot?.patient || {}) };

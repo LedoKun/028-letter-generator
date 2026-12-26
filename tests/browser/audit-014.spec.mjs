@@ -126,7 +126,7 @@ test('authoritative PatientData selections populate editor fields, conflicts sta
   await dialog.getByRole('button', { name: 'Insert table (2)', exact: true }).click();
   await expect(dialog).toHaveCount(0);
   const table = page.locator('.tiptap table');
-  await expect(table.locator('th')).toHaveText(['Investigation', 'Result', 'Date']);
+  await expect(table.locator('th')).toHaveText(['Investigation', 'Result', 'Reference range', 'Date']);
   await expect(table).toContainText('Creatinine');
   await expect(table).toContainText('07 Oct 2025');
   await expect(table).toContainText('425 cells/mm3');
@@ -309,7 +309,7 @@ test('reference windows share left-aligned headers, restore focus, preserve inse
   await expect(dialog).toHaveCount(0);
   expect(await page.evaluate(() => clinical.editor.view.hasFocus())).toBe(true);
   const table = page.locator('.tiptap table');
-  await expect(table.locator('th')).toHaveText(['Medication', 'Dispensing date']);
+  await expect(table.locator('th')).toHaveText(['Medication', 'Directions', 'Quantity', 'Dispensing date']);
   await expect(table.locator('tr').nth(1)).toContainText('SYNTHETIC MEDICATION');
   await expect(table.locator('tr').nth(1)).toContainText('20 Nov 2026');
   await expect(table.locator('tr').last()).toContainText('OLDER MEDICATION');

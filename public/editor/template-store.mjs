@@ -34,9 +34,23 @@ export async function templateStorage(mode, operation) {
   }
 }
 
+export function templateDocumentType(input) {
+  if (Object.hasOwn(TEMPLATE_NAMES, input?.documentType)) return input.documentType;
+  if (Object.hasOwn(TEMPLATE_NAMES, input?.baseTemplate)) return input.baseTemplate;
+  return null;
+}
+
+export const isLegacyBuiltinTemplate = (record) => typeof record?.id === 'string' && record.id.startsWith('builtin-');
+
+export function migratedTemplateId(record) {
+  if (!isLegacyBuiltinTemplate(record)) return record.id;
+  return `custom-${record.id.slice('builtin-'.length)}`.slice(0, 80);
+}
+
 export async function validateTemplate(input, schema, sessionNode) {
-  const invalid = () => new Error('The template format or contents are invalid.');
-  if (input?.schemaVersion !== 1 || !Object.hasOwn(TEMPLATE_NAMES,input.baseTemplate)
+  const invalid = () => new Error('The template format or contents is invalid.');
+  const documentType = templateDocumentType(input);
+  if (input?.schemaVersion !== 1 || !documentType
     || !['th','en'].includes(input.language) || typeof input.name !== 'string'
     || !input.name.trim() || input.name.length > 100
     || typeof input.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(input.id)
@@ -96,10 +110,10 @@ export async function validateTemplate(input, schema, sessionNode) {
   };
   const content = await Promise.all(input.document.content.map(node=>clean(node)));
   schema.nodeFromJSON({type:'doc',content:[sessionNode,...content]}).check();
-  const {id,name,language,baseTemplate} = input;
+  const {id,name,language} = input;
   const isoTimestamp = value => typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value)) ? value : undefined;
   const createdAt = isoTimestamp(input.createdAt);
   const updatedAt = isoTimestamp(input.updatedAt);
-  return {schemaVersion:1,id,name:name.trim(),language,baseTemplate,document:{type:'doc',content},
+  return {schemaVersion:1,id,name:name.trim(),documentType,language,document:{type:'doc',content},
     ...(createdAt?{createdAt}:{}),...(updatedAt?{updatedAt}:{})};
 }
