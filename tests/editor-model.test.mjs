@@ -374,7 +374,7 @@ test('referral required information matches the original selected-language physi
 test('certificate wording uses the sample, preserves diagnoses and expands tuberculosis',()=>{
  const doc=make('medical','th',{'examination.date':'09/10/2026','examination.findings':'ไข้และปวดศีรษะ','examination.diagnosis':'Influenza','leave.start':'10/10/2026','leave.end':'12/10/2026','doctor.comments':'พักผ่อนให้เพียงพอ'},['examination','leave','comments','attendance']);
  const text=output(doc);for(const phrase of ['ข้าพเจ้า','ใบอนุญาตประกอบวิชาชีพเวชกรรมเลขที่','ได้รับการตรวจรักษา','อาการและผลการตรวจร่างกาย','การวินิจฉัยโรค','ความเห็นเพิ่มเติม','เห็นสมควรให้ผู้ป่วยหยุดพักรักษาตัว','รวมเป็นเวลาทั้งสิ้น 3 วัน','ขอแสดงความนับถือ','Influenza'])assert.ok(text.includes(phrase),phrase);
- assert.match(output(make('medical','en',{'treatment.tbDate':'09/10/2026'},['tbTreatment'])),/successfully completed a course of treatment for tuberculosis on 09 Oct 2026/);
+ const completed=output(make('medical','en',{'treatment.tbDate':'09/10/2026'},['tbTreatment']));assert.match(completed,/completed a course of treatment for tuberculosis on 09 Oct 2026/);assert.doesNotMatch(completed,/successfully completed/);
  assert.doesNotMatch(output(make('medical')),/was examined|attended|received treatment/);
 });
 test('partial dates keep grammatical precision and singular quantities are natural',()=>{
@@ -404,7 +404,7 @@ for(const language of ['th','en'])test(`consultation and leave certificate uses 
 for(const language of ['th','en'])test(`treatment-only certificate does not assert examination, fitness or clearance: ${language}`,()=>{
  const doc=make('medical',language,{'treatment.syphilisDate':'06/06/2026','treatment.syphilisNotes':'Documented administered treatment','treatment.tbDate':'01/06/2025','treatment.tbNotes':'Documented completion record','syphilis.regimen':'Benzathine','syphilis.start':'10/10/2026'},['syphilisTreatment','tbTreatment']);
  const text=output(doc);
- for(const phrase of language==='th'?['ใบรับรองแพทย์','ผู้ป่วยได้รับการรักษาโรคซิฟิลิส','จนครบตามแผนการรักษา เมื่อวันที่ 01/06/2568']:['Medical Certificate','certify the following clinical information','was administered treatment for syphilis','successfully completed a course of treatment for tuberculosis on 01 Jun 2025'])assert.ok(text.includes(phrase),phrase);
+ for(const phrase of language==='th'?['ใบรับรองแพทย์','ผู้ป่วยได้รับการรักษาโรคซิฟิลิส','จนครบตามแผนการรักษา เมื่อวันที่ 01/06/2568']:['Medical Certificate','certify the following clinical information','was administered treatment for syphilis','completed a course of treatment for tuberculosis on 01 Jun 2025'])assert.ok(text.includes(phrase),phrase);
  assert.doesNotMatch(text,/clinically examined|unfit for work|Benzathine penicillin G|disease-free|clearance|cured|ได้ทำการตรวจร่างกาย|สมควรหยุดพักรักษาตัว/);
  assert.deepEqual(validateDocument(doc),[]);
 });

@@ -407,7 +407,7 @@ export function buildSection(id, language) {
   } else if (id === 'syphilisTreatment') {
     content.push(P([G('treatment.syphilisDate', [T('ผู้ป่วยได้รับการรักษาโรคซิฟิลิส เมื่อวันที่ ', 'The patient was administered treatment for syphilis on '), F('treatment.syphilisDate')], null, null, { th: '', en: '.' })]));
   } else if (id === 'tbTreatment') {
-    content.push(P([G('treatment.tbDate', [T('ผู้ป่วยได้รับการรักษาวัณโรคจนครบตามแผนการรักษา เมื่อวันที่ ', 'The patient successfully completed a course of treatment for tuberculosis on '), F('treatment.tbDate')], null, null, { th: '', en: '.' })]));
+    content.push(P([G('treatment.tbDate', [T('ผู้ป่วยได้รับการรักษาวัณโรคจนครบตามแผนการรักษา เมื่อวันที่ ', 'The patient completed a course of treatment for tuberculosis on '), F('treatment.tbDate')], null, null, { th: '', en: '.' })]));
   } else if (id === 'comments') {
     content.push(line('doctor.comments', 'ความเห็นเพิ่มเติมของแพทย์ ', 'Other comments: '));
   } else if (id === 'attendance') {
