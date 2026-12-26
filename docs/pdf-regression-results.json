@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T17:34:43.707Z",
+  "generatedAt": "2026-12-26T18:59:37.961Z",
   "printedAt": "2026-10-10T03:00:00Z",
   "samples": [
     {
@@ -19,7 +19,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "302f75cfcd1ce431255f4da851e9c4be66c29b186fc35ace3d0233975c16a6b6"
+      "sha256": "179cabcb45e7bebab98ef74d1ff02153da0951781644817b073316fd8d286de4"
     },
     {
       "type": "referral",
@@ -38,7 +38,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "c9f6c74766f6b7ce5f7f0d303dde549f4f2dc7d47748fd8015951c511ad893ba"
+      "sha256": "e6b998424b475f7eac39c3d52f11c9655dfc2066ffc7e17700366518c6dabe1e"
     },
     {
       "type": "medical",
@@ -57,7 +57,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "a534734dfa0e0a0d16eb0bd2a5791a4da3489819df3a11a60eaaf4af3e1007be"
+      "sha256": "40308c31416ad4ce1f16f7ed72415f36649e7e761a869a5c5c6996c9109c047a"
     },
     {
       "type": "medical",
@@ -76,7 +76,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "935d573635c877fde777124aa8b92303bf79ca7fb8636f41b2e9a3c9df2058a5"
+      "sha256": "ae9ed4d2fc09fe4f88b4f3c7944aba7d590420a6ae1f74a6c901f1b98777b433"
     },
     {
       "type": "medication",
@@ -95,7 +95,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "359c79e58932f80015c18d8fd1e65956c4cc61be3a2a0d995e080f5b6ced01dc"
+      "sha256": "9c2c73a3e79ece8fe27c4b759c8c82b5c505fb0a9947197dc30e9c8d2bc53a91"
     },
     {
       "type": "medication",
@@ -114,7 +114,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "13dc93e497da0783696c2d1d28f5d2648881d29c7ebf0c20d4171a3cb93e99db"
+      "sha256": "30ad0aff339f891bdae2bbb54e70de4a65460d69a16c240f7b82c16ee9eac39d"
     },
     {
       "type": "freeform",
@@ -133,7 +133,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "7c7b124584f10960ddcaa6ac5a2478e8de083407ef63f209b5ad22f3d5437589"
+      "sha256": "8b5ff582bacc2af79e53b5e14e054650885f0f87bfcd02fd03f255f0f754ee5b"
     },
     {
       "type": "freeform",
@@ -152,7 +152,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "fb4745ef8128304e1b4a9c8fc0f9b8f080327a63463d9ab85b5a0491f63f266c"
+      "sha256": "a051759c929ddc5042e55ffcd3ebd1fc40ffcf75c03f9875b737e677dce3b615"
     },
     {
       "type": "medical",
@@ -171,7 +171,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "83e50bbec35b3ac5ff8f6ddda5f41d2f64b311a51b290179e0ac5058f91adfb5"
+      "sha256": "edbd5e82c8ea16248243e82cdb2c9e761558441d6d75230d814e9ca033b778af"
     },
     {
       "type": "medical",
@@ -190,7 +190,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "bcb0b9b03ceb754f7a776b0b373dee778ab0d21496ab1008d714dacd9502ae5e"
+      "sha256": "d2fc4f9e9bf3bc000409118322196d3c1afd743cbe6093c3f975683ea0255c90"
     },
     {
       "type": "referral",
@@ -209,7 +209,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "38829d8ba146d4e5b0c8b435c64cf63554a06e5aaf27e58c294160a167c07c43"
+      "sha256": "af63e6a391549f9cbf28b64ee829ecae30e854eb3f36f0de2761a9e1467e7ba0"
     },
     {
       "type": "referral",
@@ -228,7 +228,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "0794d244ffe979bba77be9420926ad59953517b9f499a6e6af39ad8ef4850c6f"
+      "sha256": "2429ce1f8a9d40caa03b19b0c5617bab85b6f81f99f70ac4ed679a84b89b2c3d"
     },
     {
       "type": "referral",
@@ -247,7 +247,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "c69b2b3e2e489eb68d4b9e1f18c2572e14b4f87b1c1dfc8ca3fedeccfb2e6d72"
+      "sha256": "4ab6cd102862541badb827852c03f30cf52c0f7fe7b713bfa77e94333c3f2807"
     },
     {
       "type": "referral",
@@ -266,7 +266,7 @@
       "signatureMatchesRequestedLayout": true,
       "signatureGapPoints": 63.3,
       "nonDestructive": true,
-      "sha256": "80cb86158a6504ffdf7318a5f16e4612a37987fa25393598a77a6d3904868acc"
+      "sha256": "32129f720a4613335a609790172924bc5e318eef000de1fff69d71d09535adc6"
     }
   ]
 }

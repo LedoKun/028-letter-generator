@@ -1,14 +1,12 @@
 {
-  "date": "2026-10-14",
+  "date": "2026-12-27",
   "projects": [
     "chromium",
     "firefox"
   ],
   "stats": {
-    "startTime": "2026-10-14T16:32:17.672Z",
-    "duration": 427558.859,
-    "expected": 526,
-    "skipped": 4,
+    "expected": 588,
+    "skipped": 5,
     "unexpected": 0,
     "flaky": 0
   },
@@ -16,6 +14,11 @@
     {
       "project": "firefox",
       "title": "Thai composition commits to one inline placeholder without losing characters",
+      "reason": "Native composition protocol is Chromium-specific."
+    },
+    {
+      "project": "firefox",
+      "title": "P10-H: Thai IME composition near a page boundary commits without loss or duplication",
       "reason": "Native composition protocol is Chromium-specific."
     },
     {
@@ -34,9 +37,9 @@
       "reason": "Native gesture injection uses Chromium CDP"
     }
   ],
-  "casesPerProject": 250,
+  "casesPerProject": 294,
   "source": "test-results/browser-results.json",
-  "revision": "Local working tree: contextual insertion, sidebar cleanup, formatting icons and title presets",
+  "revision": "Audit 014: authoritative laboratory API, contextual section actions, toolbar refinement, transient notifications, wide reference windows and complete table deletion",
   "finalLogoChecks": {
     "command": "npm run test:browser -- tests/browser/completion-controls.spec.mjs tests/browser/editor.spec.mjs --grep 'blank line after the title|cached production application'",
     "stats": {

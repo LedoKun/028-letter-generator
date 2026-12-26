@@ -34,21 +34,62 @@ Responses use `Cache-Control: no-store`. All examples are synthetic.
   "laboratory": {
     "status": "complete",
     "scope": "clinic_records",
-    "results": [{"id":"opaque-lab-id","test":"HIV Viral Load","result":"<20","unit":"copies/mL","date":"2026-11-20","reference":null,"flag":null,"titer_reference":null,"titer_note":null}]
+    "results": [
+      {
+        "id": "lab-0123456789abcdef",
+        "test": "CD4",
+        "result": "425",
+        "unit": "cells/mm3",
+        "date": "2025-10-07",
+        "report_group": "Immunology"
+      },
+      {
+        "id": "lab-89abcdef01234567",
+        "test": "HIV Viral Load",
+        "result": "<20",
+        "unit": "copies/mL",
+        "date": "2025-10-07",
+        "report_group": "Immunology"
+      }
+    ],
+    "selected": {
+      "first_cd4": {"value": "185", "unit": "cells/mm3", "date": "2020-06-15", "percentage": "12", "percentage_date": "2020-06-15"},
+      "latest_cd4": {"value": "425", "unit": "cells/mm3", "date": "2025-10-07", "percentage": "23", "percentage_date": "2025-10-07"},
+      "latest_viral_load": {"value": "<20", "unit": "copies/mL", "date": "2025-10-07"},
+      "creatinine": {"value": "0.9", "unit": "mg/dL", "date": "2025-10-07"},
+      "rpr": {"value": "Reactive", "date": "2025-10-07"}
+    },
+    "groups": [
+      {"name": "Immunology", "order": 0, "ids": ["lab-0123456789abcdef", "lab-89abcdef01234567"]}
+    ],
+    "review_required": [
+      {"field": "alt", "label": "ALT", "message": "Multiple ALT results share the latest date.", "ids": ["lab-alt-1", "lab-alt-2"]}
+    ]
   },
   "medications": {
     "status": "complete",
-    "history": [{"date":"2026-11-20","items":[{"name":"SYNTHETIC MEDICATION","quantity":"30","instructions":null}]}]
+    "history": [{"date": "2026-11-20", "items": [{"name": "SYNTHETIC MEDICATION", "quantity": "30", "instructions": null}]}]
   },
   "warnings": []
 }
 ```
 
-A partial snapshot may return HTTP 200 with top-level status `partial`. Laboratory and medication status values are `complete`, `partial`, `unavailable` and `unrequested`. The optional laboratory scope `clinic_records` identifies results documented within the clinic’s records. The editor uses that scope for its first-documented CD4 suggestion. The provider preserves the original retrieval timestamp on cache hits. Result strings retain their reported spelling, decimal precision and qualifiers. Specimen and dispensing dates are ISO 8601 Common Era dates. Use an empty string or null for unavailable optional strings, and null for an unavailable DOB. Identification numbers are generic strings with their original leading zeros and punctuation. Omit masked identifiers. The client rejects an unverified identity and any HN that differs from the request.
+A partial snapshot may return HTTP 200 with top-level status `partial`. Laboratory and medication status values are `complete`, `partial`, `unavailable` and `unrequested`. The optional laboratory scope `clinic_records` identifies results documented within the clinic’s records. The provider preserves the original retrieval timestamp on cache hits. Result strings retain their reported spelling, decimal precision and qualifiers. Specimen and dispensing dates are ISO 8601 Common Era dates. Use an empty string or null for unavailable optional strings, and null for an unavailable DOB. Identification numbers are generic strings with their original leading zeros and punctuation. Omit masked identifiers. The client rejects an unverified identity and any HN that differs from the request.
 
 PatientData is authoritative for imported identity parsing. `patient.full_name` has a recognised leading Thai or English salutation removed (`นาย`, `นาง`, `นางสาว`, `น.ส.`, `เด็กชาย`, `ด.ช.`, `เด็กหญิง`, `ด.ญ.`, `Mr.`, `Mrs.`, `Ms.`, `Miss`, `Master`); longer prefixes take precedence and English prefixes require an appropriate word boundary. Optional `patient.salutation` carries the canonical existing document value (for example `MR.`, `MRS.`, `MS.`, `MISS`, `MASTER`, `YOUNG_MISS`). Optional `patient.salutation_conflict: true` means an explicit provider title conflicts with the detected name prefix; the source name is preserved for clinician review. Titles are never inferred from sex or age, and professional or academic prefixes are not inferred from a name.
 
-Laboratory observations keep their original `test`, `result`, `unit` and specimen `date`, plus optional stable opaque `id`, `reference`, `flag`, `titer_reference` and `titer_note`. The editor uses current provider laboratory results to populate matching structured clinical fields automatically and to offer multi-select editable tables; Refresh never rewrites manually inserted tables. Medication history supplies reference information only and never fills prescribed medication fields or infers doses, frequency, adherence or travel quantities. Laboratory and medication selections are scoped to the patient session. Clinical notes and write operations are outside this contract.
+## Authoritative laboratory selection
+
+PatientData is the single authority for laboratory deduplication, selection and grouping. The editor does not maintain a parallel selection algorithm: it validates the response, maps `laboratory.selected` into the existing structured fields, formats dates and displays the grouped observations.
+
+- `results` contains canonical reported observations after identical comparison/detailed copies are reconciled. Each keeps its original `test`, `result`, `unit` and specimen `date`, plus an optional stable opaque `id`, `report_group`, `reference`, `flag`, `titer_reference` and `titer_note`. Pending, empty and masked results are omitted. Identical repeated readings become one observation and produce no review warning.
+- `groups` lists PatientData’s HCIS report groups in authoritative `order`, each referencing the canonical `results` IDs (`ids`). Unmapped tests are grouped under an empty name (rendered as other reported tests). No duplicate payload is sent inside groups.
+- `selected` contains the authoritative latest (and first clinic-record) selection for the structured document fields: `first_cd4`, `latest_cd4`, `latest_viral_load`, `rpr`, `tpha`, `creatinine`, `egfr`, `phosphate`, `alt`, `hbsag`, `anti_hbs`, `anti_hcv` and `hcv_ag`. Each entry has optional `value`, `unit`, `date`, `percentage` and `percentage_date`. Missing entries or fields mean no authoritative value is available; the editor leaves those fields empty for clinician entry.
+- `review_required` lists only genuine unresolved conflicts (`field`, human `label`, concise `message` and affected observation `ids`), never resolved identical duplicates. When a field is listed here, its selected value is omitted, unrelated valid fields still populate, conflicting observations remain visible with a review marker, and the reference window shows one compact expandable summary instead of repetitive warnings.
+
+Selection rules follow the existing PatientData dashboard processing: identical repeated observations collapse; different components of a panel and distinct historical observations remain separate; absolute CD4 count takes precedence for the primary CD4 date, and a percentage is paired only on the exact same specimen date (never with an unrelated newer date); latest selections use the latest reported date; genuine same-date conflicts are reported rather than resolved by arbitrary first/last choice. Original quantitative strings, below-limit values such as `<20`, qualitative serology strings and units are preserved unmodified. Combined HCV Ag/Ab tests expose explicit Ag and Ab components for `hcv_ag`/`anti_hcv`; RPR selection keeps the qualitative source result and does not auto-fill the clinician-controlled manual titer.
+
+The editor populates matching structured clinical fields automatically after confirmed patient import and offers multi-select editable tables from the reference window; Refresh never rewrites manually inserted tables. Older provider responses that return raw results without `laboratory.selected`, `laboratory.groups` and `laboratory.review_required` are rejected with a clear compatibility error instead of silently using former local selection rules. Medication history supplies reference information only and never fills prescribed medication fields or infers doses, frequency, adherence or travel quantities. Laboratory and medication selections are scoped to the patient session. Clinical notes and write operations are outside this contract.
 
 ## Errors
 
@@ -64,4 +105,4 @@ Laboratory observations keep their original `test`, `result`, `unit` and specime
 | 503 | Integration disabled or temporarily unavailable |
 | 504 | Retrieval timed out |
 
-Use a non-sensitive body such as `{"schema_version":1,"error":{"code":"PATIENT_NOT_FOUND","message":"No matching patient was found."}}`. The browser displays its own bounded messages. The same-origin status endpoint `GET /api/v1/patient-data-status` returns `{"enabled":true}` when the proxy is configured for lookup.
+Use a non-sensitive body such as `{"schema_version":1,"error":{"code":"PATIENT_NOT_FOUND","message":"No matching patient was found."}}`. The browser displays its own bounded messages and never shows raw provider errors, HNs or names in transient notifications. The same-origin status endpoint `GET /api/v1/patient-data-status` returns `{"enabled":true}` when the proxy is configured for lookup.
