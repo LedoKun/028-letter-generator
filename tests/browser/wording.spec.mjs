@@ -90,7 +90,7 @@ test('legacy BPG label remains editable and completes to its original canonical 
  await expect(page.locator('[data-field-id="syphilis.dose2"] .field-content')).toHaveText('13 Jun 2026');
 });
 for(const language of ['th','en']){
- test(`summary dropdown offers diagnoses, findings and histories with detail subbullets: ${language}`,async({page})=>{
+ test(`summary dropdown offers diagnoses and clinical details with unbulleted headings: ${language}`,async({page})=>{
   await open(page,'referral',language);await expect(page.locator('.tiptap [data-section-id="lab"]')).toHaveCount(1);
   await openInsert(page,'clinical');
   const ids=await page.locator('[data-section-choice]').evaluateAll(nodes=>nodes.map(n=>n.dataset.sectionChoice));
@@ -98,7 +98,7 @@ for(const language of ['th','en']){
   for(const id of ids)await page.locator(`[data-section-choice="${id}"]`).check();
   await page.getByRole('dialog',{name:'Insert'}).getByRole('button',{name:'Insert selected blocks',exact:true}).click();
   const group=page.locator('.tiptap [data-clinical-group="clinical"]');
-  for(const id of ids){const section=group.locator(`:scope > [data-section-id="${id}"]`);await expect(section.locator(':scope > ul > li > p').first()).toBeVisible();await expect(section.locator('h2')).toHaveCount(0);}
+  for(const id of ids){const section=group.locator(`:scope > [data-section-id="${id}"]`);if(['rpr','labResults'].includes(id)){await expect(section.locator(':scope > ul > li > p').first()).toBeVisible();}else{const heading=section.locator(':scope > p').first();await expect(heading).toBeVisible();await expect(heading.locator('strong')).not.toHaveCount(0);}await expect(section.locator('h2')).toHaveCount(0);}
   await page.evaluate(()=>clinical.addSections(['otherMedications'],false,'clinical'));await expect(group.locator('[data-section-id="otherMedications"]')).toHaveCount(0);
  });
  test(`HIV continuity and injection defaults stay editable through removal and restoration: ${language}`,async({page})=>{
@@ -130,7 +130,7 @@ for(const language of ['th','en']){
   await page.getByRole('button',{name:'Remove Other medical history occurrence',exact:true}).click();
   expect(await pdfText(page)).not.toMatch(/Other Medical History|Clinical Summary and Treatment History|สรุปประวัติการเจ็บป่วยและการรักษา|Retained fictional history/);
   expect(await page.evaluate(()=>clinical.editor.state.doc.firstChild.attrs.values['history.other'].value)).toBe('Retained fictional history');
-  await page.getByRole('button',{name:'Restore occurrence: Other medical history',exact:true}).click();expect(await pdfText(page)).toContain('Other Medical History Retained fictional history');
+  await page.getByRole('button',{name:'Restore occurrence: Other medical history',exact:true}).click();expect(await pdfText(page)).toContain('Other Medical History');expect(await pdfText(page)).toContain('Retained fictional history');
  });
 }
 test('adding HIV reuses existing ART and supply blocks at the correct bullet depth',async({page})=>{
@@ -139,7 +139,7 @@ test('adding HIV reuses existing ART and supply blocks at the correct bullet dep
  const row=await page.locator('.tiptap [data-kind="art"]').getAttribute('data-medication-row');await set(page,{[`art.${row}.name`]:'TDF/3TC/DTG',[`art.${row}.tablets`]:'1'});
  await page.evaluate(()=>clinical.addSections(['hiv']));await expect(page.locator('[data-section-id="hiv"] [data-section-id="art"]')).toHaveCount(1);await expect(page.locator('[data-section-id="hiv"] [data-section-id="pickup"]')).toHaveCount(1);
  await expect(page.locator('.tiptap [data-section-id="pickup"]')).toHaveCount(1);expect(await pdfText(page)).toContain('TDF/3TC/DTG 1 tablet once daily');expect(await pdfText(page)).toContain('with a 30-day supply');
- const nesting=await page.locator(`[data-field-id="art.${row}.name"]`).evaluate(node=>{let depth=0;for(let parent=node.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='LI')depth++;return depth;});expect(nesting).toBe(3);
+ const nesting=await page.locator(`[data-field-id="art.${row}.name"]`).evaluate(node=>{let depth=0;for(let parent=node.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='LI')depth++;return depth;});expect(nesting).toBe(2);
  await page.locator('[data-section-control="art"]').getByRole('button',{name:'Remove medicine',exact:true}).click();await page.locator('[data-section-control="art"]').getByRole('button',{name:'Restore',exact:true}).click();expect(await pdfText(page)).toContain('TDF/3TC/DTG 1 tablet once daily');
  await set(page,{[`art.${row}.time`]:'20:00'});expect(await page.locator('.tiptap [data-kind="art"]').innerText()).toContain('once daily');expect(await pdfText(page)).toContain('TDF/3TC/DTG 1 tablet once daily at 20:00');
 });

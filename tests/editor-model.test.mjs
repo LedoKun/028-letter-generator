@@ -25,7 +25,24 @@ for(const language of ['th','en'])test(`new clinical diagnoses keep editable det
  for(const value of ['2+','MTB detected','Culture pending','DST pending','LPA pending','Clinician-entered regimen and dose','Fictional retinal findings'])assert.ok(text.includes(value),value);
  assert.ok(text.includes(language==='th'?'สรุปประวัติการเจ็บป่วยและการรักษา':'Clinical Summary and Treatment History'));
  assert.deepEqual(validateDocument(doc),[]);
- for(const id of ['tbActive','crag','cmvr']){assert.equal(referralPoint(id),'clinical');assert.ok(SECTIONS[id].documents.includes('freeform'));const item=section(doc,id);assert.equal(item.content[0].type,'bulletList');assert.equal(item.content[0].content.length,1);}
+ for(const id of ['tbActive','crag','cmvr']){assert.equal(referralPoint(id),'clinical');assert.ok(SECTIONS[id].documents.includes('freeform'));const item=section(doc,id);assert.equal(item.content[0].type,'paragraph');assert.equal(item.content[1].type,'bulletList');}
+});
+test('clinical summary defaults use bold unbulleted headings with single-level detail bullets',()=>{
+ for(const language of ['th','en'])for(const id of ['hiv','syphilis','mpox','hbv','hcvActive','syphilisHistory','hcvHistory','tbHistory','tptCompleted','tptOngoing','tpt','tbActive','crag','cmvr']){
+  const doc=make('referral',language,{},[id]),block=section(doc,id);
+  assert.equal(block.content[0].type,'paragraph',`${language}/${id}`);
+  const heading=block.content[0].content[0];assert.equal(heading.type,'text');assert.ok(heading.marks.some(m=>m.type==='bold'),`${language}/${id}`);
+  let headings=0;walk(block,n=>{if(n.type==='heading')headings++;});assert.equal(headings,0);
+  const lists=block.content.filter(n=>n.type==='bulletList');assert.ok(lists.length<=1,`${language}/${id}`);
+  for(const list of lists)for(const item of list.content)assert.ok(item.content.every(c=>!['bulletList','orderedList'].includes(c.type)),`${language}/${id}`);
+ }
+ const other=make('referral','en',{'history.other':'Fictional history'},['otherHistory']);
+ assert.equal(section(other,'otherHistory').content[0].type,'paragraph');assert.equal(section(other,'otherHistory').content[1].type,'bulletList');
+ assert.doesNotMatch(output(make('referral','en',{},['otherHistory'])),/Other Medical History/);
+});
+test('travel medication certificate requires medication names only',()=>{
+ const doc=make('medication','en',{'patient.dob':'10/10/2000','travel.1.name':'DOLUTEGRAVIR'});
+ assert.deepEqual(validateDocument(doc),[]);const text=output(doc);assert.ok(text.includes('DOLUTEGRAVIR'));assert.ok(text.includes('Medication Certificate'));
 });
 test('current TB fields remain separate from completed treatment and have no assumed results',()=>{
  const block=buildBlock('tbActive','en'),ids=[];walk(block,node=>{if(node.type==='field')ids.push(node.attrs.id);});
@@ -485,12 +502,12 @@ test('the summary insertion point retains original diagnoses and adds eligible l
 test('diagnoses, clinical facts and injection dates export at their own bullet depths',()=>{
  const doc=make('referral','th',{'syphilis.start':'10/10/2026','hiv.initialCD4':'325'},['hiv','syphilis','hbv']);
  for(const id of ['hiv','syphilis','hbv']){
-  const block=section(doc,id);assert.equal(block.content[0].type,'bulletList');assert.equal(block.content[0].content[0].type,'listItem');
-  assert.equal(block.content[0].content[0].content[0].type,'paragraph');assert.ok(block.content[0].content[0].content[0].content[0].marks.some(m=>m.type==='bold'));
+  const block=section(doc,id);assert.equal(block.content[0].type,'paragraph');assert.equal(block.content[0].content[0].type,'text');assert.ok(block.content[0].content[0].marks.some(m=>m.type==='bold'));
+  if(id==='hbv')assert.equal(block.content.length,1);else assert.equal(block.content[1].type,'bulletList');
   let headings=0;walk(block,n=>{if(n.type==='heading')headings++;});assert.equal(headings,0);
  }
- const levels=[];const visit=(items,depth=0)=>{for(const item of items){if(item.ul)for(const child of item.ul)visit(child.stack||[],depth+1);if(item.stack)visit(item.stack,depth);if(item.text?.map?.(r=>r.text).join('').includes('เข็มที่ 1'))levels.push(depth);}};
- visit(toPdf(doc));assert.ok(levels.length>0);assert.doesNotMatch(output(doc),/\bBPG\b|ฉีดยาแล้ว|administered/);
+ const levels=[];const visit=(items,depth=0)=>{for(const item of items){if(item.ul)for(const child of item.ul)visit(child.stack||[],depth+1);if(item.stack)visit(item.stack,depth);if(item.text?.map?.(r=>r.text).join('').includes('เข็มที่'))levels.push(depth);}};
+ visit(toPdf(doc));assert.deepEqual(levels,[1,1,1]);assert.doesNotMatch(output(doc),/\bBPG\b|ฉีดยาแล้ว|administered/);
  assert.match(output(doc),/เข็มที่ 1 วันที่ 10\/10\/2569/);assert.match(output(doc),/เข็มที่ 2 วันที่ 17\/10\/2569/);assert.match(output(doc),/เข็มที่ 3 วันที่ 24\/10\/2569/);
 });
 test('inserted HIV and active syphilis start with the requested editable defaults',()=>{
@@ -498,7 +515,7 @@ test('inserted HIV and active syphilis start with the requested editable default
  assert.equal(valueOf(s,'pickup.date'),date);assert.equal(valueOf(s,'pickup.days'),'60');assert.equal(s.values['pickup.days'].status,'default');
  assert.equal(valueOf(s,'syphilis.start'),date);assert.equal(valueOf(s,'syphilis.regimen'),'Benzathine');assert.equal(valueOf(s,'syphilis.dose2'),addCalendarDays(date,7));
  assert.ok(visibleFields(doc).includes('pickup.date'));assert.ok(visibleFields(doc).includes('pickup.days'));assert.ok(visibleFields(doc).includes('syphilis.dose3'));
- assert.ok(section(doc,'hiv').content[0].content[0].content.some(n=>n.type==='clinicalSection'&&n.attrs.id==='pickup'));
+ assert.ok(section(doc,'hiv').content.some(n=>n.type==='clinicalSection'&&n.attrs.id==='pickup'));
  const existing=make('referral','en',{'pickup.date':'09/10/2026','pickup.days':'30','syphilis.start':'06/06/2026','syphilis.regimen':'Doxycycline2Weeks'},['hiv','syphilis']);
  assert.equal(valueOf(sessionOf(existing),'pickup.days'),'30');assert.equal(valueOf(sessionOf(existing),'syphilis.regimen'),'Doxycycline2Weeks');assert.doesNotMatch(output(existing),/Injection schedule/);
 });
@@ -550,10 +567,11 @@ test('doxycycline duration is retained in calculations without a duplicate print
   assert.match(output(doc),new RegExp(`for ${days} days`));assert.doesNotMatch(output(doc),/กำหนดระยะเวลาการรักษา|planned treatment duration/);assert.ok(!visibleFields(doc).includes('syphilis.duration'));
  }
 });
-test('bullet spacing is compact while explicit paragraph spacing and signing space are preserved',()=>{
+test('diagnosis headings are bold unbulleted paragraphs while bullet spacing stays compact and signing space is preserved',()=>{
  const doc=make('referral','en',{'hiv.napId':'1234567890'},['hiv']);let first;walk(doc,n=>{if(n.type==='paragraph'&&n.content?.some(c=>c.type==='text'&&c.text==='Retroviral Infection'))first=n;});assert.ok(first);
- let pdf=toPdf(doc);const collect=(items,out=[])=>{for(const item of items){if(item.text?.some?.(r=>r.text==='Retroviral Infection'))out.push(item);if(item.ul)for(const row of item.ul)collect(row.stack,out);if(item.stack)collect(item.stack,out);}return out;};
- assert.equal(collect(pdf)[0].margin[3],2);assert.equal(pdf.find(n=>n.ul).margin[3],2);
- first.attrs={...first.attrs,spacingAfter:12};pdf=toPdf(doc);assert.equal(collect(pdf)[0].margin[3],12);
+ let pdf=toPdf(doc);const heading=()=>pdf.find(n=>n.text?.some?.(r=>r.text==='Retroviral Infection'));
+ assert.ok(heading());assert.ok(heading().text.find(r=>r.text==='Retroviral Infection').bold);assert.equal(heading().margin[0],0);assert.equal(heading().margin[3],5);
+ const list=pdf.find(n=>n.ul);assert.ok(list);assert.equal(list.margin[3],2);assert.ok(list.ul[0].stack.every(item=>item.margin[3]===2));
+ first.attrs={...first.attrs,spacingAfter:12};pdf=toPdf(doc);assert.equal(heading().margin[3],12);
  const signature=pdf.find(n=>n.unbreakable);assert.ok(signature.stack.some(n=>n.margin?.[3]===44));
 });

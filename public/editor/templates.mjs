@@ -333,7 +333,7 @@ export function buildSection(id, language) {
       line('cmvr.fundus', 'ผลตรวจจากภาพถ่ายจอประสาทตา ', 'Fundus camera examination findings: ')
     );
   } else if (['hbv', 'hcvActive', 'syphilisHistory'].includes(id)) {
-    // Diagnosis-only entries keep a single outer bullet.
+    // Diagnosis-only entries keep the bold heading without detail bullets.
   } else if (id === 'hcvHistory') {
     content.push(
       line('hcv.regimen', 'เคยได้รับการรักษาด้วยสูตรยา ', 'The patient was treated with ', '', '.'),
@@ -362,7 +362,7 @@ export function buildSection(id, language) {
       line(`tpt.${prefix}.start`, 'เริ่ม TPT เมื่อเดือน ', 'Tuberculosis preventive treatment was started in ', '', '.')
     );
   } else if (id === 'otherHistory') {
-    content.push(P([G('history.other', [B(...SECTIONS[id].labels), T(' ', ' '), F('history.other')])]));
+    content.push(P([G('history.other', [F('history.other')])]));
   } else if (id === 'oi') {
     content.push(
       P([G('oi.tablets', [T('ผู้ป่วยได้รับ TMX/SMP 80/400 mg ', 'The patient receives TMX/SMP 80/400 mg, '), F('oi.tablets'), Q('oi.tablets', ' เม็ด วันละ 1 ครั้ง เพื่อป้องกันการติดเชื้อฉวยโอกาส', ' tablet once daily for OI prophylaxis.', ' tablets once daily for OI prophylaxis.')])]),
@@ -423,9 +423,10 @@ export function buildSection(id, language) {
     type: 'clinicalSection',
     attrs: { id, diagnosis: disease && id !== 'otherHistory' },
     content: disease
-      ? id === 'otherHistory'
-        ? bullets(content)
-        : [{ type: 'bulletList', content: [{ type: 'listItem', content: [P([B(...SECTIONS[id].labels)]), ...bullets(content)] }] }]
+      ? [
+          P([B(...SECTIONS[id].labels)], id === 'otherHistory' ? { role: 'sectionLabel', guard: ['history.other'] } : { role: 'sectionLabel' }),
+          ...bullets(content),
+        ]
       : ['oi', 'pickup', 'rpr', 'labResults'].includes(id)
         ? bullets(content)
         : content.length
