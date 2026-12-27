@@ -149,7 +149,7 @@ test('all eleven original disease/history modules have real content and preserve
 test('ART, OI and independent other medication rows preserve all dosing fields',()=>{
  const doc=make('referral','en',{'art.one.name':'TDF/3TC/DTG','art.one.tablets':'1','art.one.time':'930','oi.details':'TMP/SMX 80/400 mg 1 tab oral OD','otherMed.one.name':'Fluconazole','otherMed.one.strength':'200 mg','otherMed.one.frequency':'OD','otherMed.one.quantity':'28'},['art','oi','otherMedications']);
  for(const [sectionId,kind]of [['art','art'],['otherMedications','otherMed']])appendMedicine(doc,sectionId,medicationRow(kind,'one','en'));
- const text=output(doc);for(const part of ['TDF/3TC/DTG','1 tablet once daily at 09:30','Opportunistic infection prophylaxis','The patient is receiving the following medications:','TMP/SMX 80/400 mg 1 tab oral OD','Fluconazole','200 mg','OD','28'])assert.ok(text.includes(part),part);assert.doesNotMatch(text,/TMX\/SMP|N\/A|None specified/);assert.ok(!visibleFields(doc).includes('oi.tablets'));
+ const text=output(doc);for(const part of ['TDF/3TC/DTG','1 tablet once daily at 09:30','Opportunistic infection prophylaxis','TMP/SMX 80/400 mg 1 tab oral OD','Fluconazole','200 mg','OD','28'])assert.ok(text.includes(part),part);assert.doesNotMatch(text,/TMX\/SMP|N\/A|None specified|The patient is receiving the following medications:/);assert.ok(!visibleFields(doc).includes('oi.tablets'));
 });
 for(const language of ['th','en'])test(`ART frequency survives entering or clearing administration time: ${language}`,()=>{
  for(const time of ['','2000','']){
@@ -329,7 +329,7 @@ test('flexible OI prophylaxis uses TMP/SMX terminology and has no hardcoded tabl
   const doc=make('referral',language,{'oi.details':'TMP/SMX 80/400 mg 1 tab oral OD\nFluconazole 400 mg 1 tab oral weekly'},['oi']);
   const text=output(doc),fields=visibleFields(doc);
   assert.ok(text.includes(language==='th'?'ยาป้องกันการติดเชื้อฉวยโอกาส (OI prophylaxis)':'Opportunistic infection prophylaxis'));
-  assert.ok(text.includes(language==='th'?'ผู้ป่วยได้รับยาดังต่อไปนี้':'The patient is receiving the following medications:'));
+  assert.ok(!text.includes(language==='th'?'ผู้ป่วยได้รับยาดังต่อไปนี้':'The patient is receiving the following medications:'));
   assert.ok(text.includes('TMP/SMX 80/400 mg 1 tab oral OD'));assert.ok(text.includes('Fluconazole 400 mg 1 tab oral weekly'));
   assert.doesNotMatch(text,/TMX\/SMP|Other prophylaxis:|การป้องกันอื่น/);assert.ok(!fields.includes('oi.tablets'));
   sessionOf(doc).omitted.push('oi.details');assert.doesNotMatch(output(doc),/TMP\/SMX 80\/400 mg/);

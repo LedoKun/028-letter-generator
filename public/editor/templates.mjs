@@ -25,7 +25,9 @@ export function sectionDefaults(id, language = 'th') {
         ? { 'examination.date': date }
         : id === 'lab'
           ? { 'attachments.lab': label(['ผลตรวจทางห้องปฏิบัติการล่าสุด', 'Latest laboratory results'], language) }
-          : {};
+          : id === 'oi'
+            ? { 'oi.details': 'TMP/SMX 80/400 mg' }
+            : {};
 }
 
 export function writer(language) {
@@ -364,11 +366,17 @@ export function buildSection(id, language) {
   } else if (id === 'otherHistory') {
     content.push(P([G('history.other', [F('history.other')])]));
   } else if (id === 'oi') {
-    content.push(
-      P([B(...SECTIONS.oi.labels)]),
-      P([T('ผู้ป่วยได้รับยาดังต่อไปนี้', 'The patient is receiving the following medications:')]),
-      { type: 'bulletList', content: [{ type: 'listItem', content: [P([G('oi.details', [F('oi.details')])])] }] }
-    );
+    content.push({
+      type: 'bulletList',
+      content: [{
+        type: 'listItem',
+        attrs: {},
+        content: [
+          P([B(...SECTIONS.oi.labels)]),
+          { type: 'bulletList', content: [{ type: 'listItem', attrs: {}, content: [P([G('oi.details', [F('oi.details')])])] }] },
+        ],
+      }],
+    });
   } else if (id === 'pickup') {
     content.push(
       P([G('pickup.date', [T('ผู้ป่วยรับยาครั้งล่าสุดเมื่อวันที่ ', 'The patient last collected medication on '), F('pickup.date'), G('pickup.days', [T(' โดยมียาเพียงพอสำหรับ ', ', with a '), F('pickup.days'), T(' วัน', '-day supply')])], null, null, { th: '', en: '.' })]),
@@ -378,12 +386,12 @@ export function buildSection(id, language) {
     if (id === 'art') {
       content.push({
         type: 'bulletList',
-        content: [{ type: 'listItem', content: [P([B(...SECTIONS[id].labels)], { role: 'sectionLabel' }), insertionPoint('medicine:' + id, 'Add medicine', 'medicine', id)] }],
+        content: [
+          { type: 'listItem', attrs: {}, content: [P([B(...SECTIONS[id].labels)], { role: 'sectionLabel' }), insertionPoint('medicine:' + id, 'Add medicine', 'medicine', id)] },
+          { type: 'listItem', attrs: { condition: ['notEmpty', 'pickup.date'], guard: ['pickup.date'] }, content: [P([G('pickup.date', [T('ผู้ป่วยรับยาต้านไวรัสครั้งล่าสุดเมื่อวันที่ ', 'The patient last collected antiretroviral medication on '), F('pickup.date'), G('pickup.days', [T(' โดยได้รับยาเพียงพอสำหรับ ', ' and received a '), F('pickup.days'), T(' วัน', '-day supply')])], null, null, { th: '', en: '.' })])] },
+          { type: 'listItem', attrs: { condition: ['fieldEmpty', 'pickup.date'] }, content: [P([G('pickup.days', [T('ผู้ป่วยได้รับยาต้านไวรัสเพียงพอสำหรับ ', 'The patient received a '), F('pickup.days'), T(' วัน', '-day antiretroviral medication supply')], ['fieldEmpty', 'pickup.date'], null, { th: '', en: '.' })])] },
+        ],
       });
-      content.push(
-        P([G('pickup.date', [T('ผู้ป่วยรับยาต้านไวรัสครั้งล่าสุดเมื่อวันที่ ', 'The patient last collected antiretroviral medication on '), F('pickup.date'), G('pickup.days', [T(' โดยได้รับยาเพียงพอสำหรับ ', ' and received a '), F('pickup.days'), T(' วัน', '-day supply')])], null, null, { th: '', en: '.' })]),
-        P([G('pickup.days', [T('ผู้ป่วยได้รับยาต้านไวรัสเพียงพอสำหรับ ', 'The patient received a '), F('pickup.days'), T(' วัน', '-day antiretroviral medication supply')], ['fieldEmpty', 'pickup.date'], null, { th: '', en: '.' })])
-      );
     } else {
       heading();
       content.push(insertionPoint('medicine:' + id, 'Add medicine', 'medicine', id));
