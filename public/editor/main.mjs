@@ -6,6 +6,7 @@ import { TableKit } from '@tiptap/extension-table';
 import { closeHistory } from '@tiptap/pm/history';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { EditorState, Selection, TextSelection } from '@tiptap/pm/state';
+import { DOMSerializer } from '@tiptap/pm/model';
 import { TEMPLATE_NAMES, definition, label } from './fields.mjs';
 import { INSERT_BLOCKS, TEMPLATE_PRESETS, createDocument, buildBlock, medicationRow, referralPoint, sectionDefaults, availableBlocks } from './templates.mjs';
 import { hydrate, sessionOf, valueOf, displayValue, normalise, recalculate, validateDocument, walk, newId } from './model.mjs';
@@ -17,7 +18,7 @@ import { toPdf } from './pdf.mjs';
 import { readPicture, PICTURE_LIMITS } from './pictures.mjs';
 import { clearInlineFormatting, convertSectionToPlainText, findProse, removeListFormatting, resetParagraphFormatting } from './commands.mjs';
 import { FormattingMarks, isFormattingMarksVisible, toggleFormattingMarks } from './formatting-marks.mjs';
-import { fetchSnapshot, patientImportValues } from './patient-data.mjs';
+import { fetchSnapshot, patientImportValues, fetchPrintout, cumulativeInvestigations, cumulativeTable } from './patient-data.mjs';
 import { validHn } from './clinical-rules.mjs';
 import { clearLegacyPatientStore, displayDate, formatTimestampLocal } from './dates.mjs';
 import { templateStorage, validateTemplate, TEMPLATE_LIMIT, templateDocumentType, migratedTemplateId } from './template-store.mjs';
@@ -28,6 +29,7 @@ let editor,language='th',dirty=false,baseline='',busy=false,zoom=100,continuous=
 const sectionControlButtons=new Map();
 const patientMemory=new PatientSession();
 let patientLookupEnabled=false,patientSnapshot=null,patientRequest=null,patientDialog=null,patientReference=null,patientHn='',patientStatus='';
+let printoutRequest=null,printoutModule=null;
 let templateMode=null,templates=[];
 try{language=localStorage.getItem('documentLanguage')==='en'?'en':'th';}catch{}
 clearLegacyPatientStore();
@@ -498,7 +500,7 @@ function editTemplate(record,base,preset=null){
  for(const day of patientSnapshot?.medications?.history||[])for(const item of day.items||[]){
   if(typeof item.name==='string'&&item.name.trim().length>=6)sensitive.add(item.name.trim());
  }
- cancelPatientRequest();closePatientReference();
+ cancelPatientRequest();stopPatientPrintout();closePatientPrintout();closePatientReference();
  opening++;
  document.querySelector('.editor-dropdown')?.close(false);
  const targetBase=base||record?.documentType||template;
@@ -532,7 +534,7 @@ function templatePatientContentError(content,sensitive){
   const headers=[];
   walk(table,node=>{if(node.type==='tableHeader')walk(node,child=>{if(child.type==='text')headers.push((child.text||'').trim().toLowerCase());});});
   const headerText=headers.join('|');
-  if(/investigation\|result|medication\|directions|การตรวจ\|ผลการตรวจ|ยา\|วิธีใช้/.test(headerText))return 'Inserted patient-specific laboratory or medication tables cannot be saved as templates. Remove the table before saving.';
+  if(/investigation\|result|medication\|directions|การตรวจ\|ผลการตรวจ|ยา\|วิธีใช้|units · reference range|หน่วย · ค่าอ้างอิง/.test(headerText))return 'Inserted patient-specific laboratory or medication tables cannot be saved as templates. Remove the table before saving.';
  }
  return '';
 }
@@ -619,23 +621,39 @@ async function removeTemplate(record){
 function updatePatientControls(){
  const status=document.querySelector('[data-patient-status]');
  if(status){status.textContent=patientStatus;status.title=patientStatus;}
- const cancel=document.querySelector('[data-patient-cancel]');if(cancel)cancel.hidden=!patientRequest;
+ const cancel=document.querySelector('[data-patient-cancel]');if(cancel)cancel.hidden=!patientRequest&&!printoutRequest;
  const fetchBtn=document.querySelector('[data-patient-fetch]');if(fetchBtn)fetchBtn.disabled=!!patientRequest;
  const refresh=document.querySelector('[data-patient-refresh]');if(refresh)refresh.disabled=!patientSnapshot||!!patientRequest;
  const labs=document.querySelector('[data-patient-labs]');if(labs)labs.disabled=!patientSnapshot;
  const meds=document.querySelector('[data-patient-meds]');if(meds)meds.disabled=!patientSnapshot;
- const form=document.querySelector('.patient-lookup');if(form)form.setAttribute('aria-busy',String(!!patientRequest));
+ const cumulative=document.querySelector('[data-patient-cumulative]');if(cumulative)cumulative.disabled=!patientSnapshot;
+ const printout=document.querySelector('[data-patient-printout]');if(printout)printout.disabled=!patientSnapshot||!!printoutRequest;
+ const form=document.querySelector('.patient-lookup');if(form)form.setAttribute('aria-busy',String(!!patientRequest||!!printoutRequest));
+}
+const PATIENT_ICONS={
+ fetch:['M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z','M16 16l4.5 4.5'],
+ refresh:['M4 12a8 8 0 0113.66-5.66L20 8','M20 3.5V8h-4.5','M20 12a8 8 0 01-13.66 5.66L4 16','M4 20.5V16h4.5'],
+ labs:['M9 3h6','M10 3v5.5L4.6 18.2A1.8 1.8 0 006.2 21h11.6a1.8 1.8 0 001.6-2.8L14 8.5V3','M7.2 15h9.6'],
+ medications:['M10.5 20.5L21 10a5 5 0 00-7-7L3.5 13.5a5 5 0 007 7z','M8.5 8.5l7 7'],
+ cumulative:['M4 5h16v14H4z','M4 10h16','M4 15h16','M10 5v14'],
+ printout:['M6 9V3h12v6','M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2','M6 14h12v7H6z'],
+};
+function patientIconButton(label,key,attrs={}){
+ const {type='button',...rest}=attrs;
+ return el('button',{type,class:'patient-action',...rest},[icon(PATIENT_ICONS[key]||[]),el('span',{},label)]);
 }
 function patientLookupControls(){
  const input=el('input',{type:'text',value:patientHn,maxlength:16,autocomplete:'off','aria-label':'Patient HN',placeholder:'1234/65-28',oninput:event=>{patientHn=event.target.value;}});
  input.addEventListener('keydown',event=>{if(event.key==='Tab'&&!event.shiftKey&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&focusDocumentTitle())event.preventDefault();});
  const form=el('form',{class:'patient-lookup',onsubmit:event=>{event.preventDefault();lookupPatient(patientHn,false);}},[
-  input,el('button',{type:'submit','data-patient-fetch':''},'Fetch'),
-  button('Refresh',()=>lookupPatient(patientSnapshot.patient.hn,true),{disabled:!patientSnapshot||!!patientRequest,'data-patient-refresh':''}),
-  button('Cancel',()=>{cancelPatientRequest();setPatientStatus('Patient lookup cancelled.');},{'data-patient-cancel':'',hidden:!patientRequest}),
+  input,patientIconButton('Fetch','fetch',{type:'submit','data-patient-fetch':''}),
+  patientIconButton('Refresh','refresh',{onclick:()=>lookupPatient(patientSnapshot.patient.hn,true),disabled:!patientSnapshot||!!patientRequest,'data-patient-refresh':''}),
+  button('Cancel',()=>{if(patientRequest){cancelPatientRequest();setPatientStatus('Patient lookup cancelled.');}if(printoutRequest)cancelPatientPrintout();},{'data-patient-cancel':'',hidden:!patientRequest&&!printoutRequest}),
   separator(),
-  button('Labs',()=>showPatientReference('laboratory'),{disabled:!patientSnapshot,title:'Laboratory observations','data-patient-labs':''}),
-  button('Medications',()=>showPatientReference('medications'),{disabled:!patientSnapshot,title:'Medication history','data-patient-meds':''}),
+  patientIconButton('Labs','labs',{onclick:()=>showPatientReference('laboratory'),disabled:!patientSnapshot,title:'Laboratory observations','data-patient-labs':''}),
+  patientIconButton('Medications','medications',{onclick:()=>showPatientReference('medications'),disabled:!patientSnapshot,title:'Medication history','data-patient-meds':''}),
+  patientIconButton('Cumulative labs','cumulative',{onclick:showCumulativeLabs,disabled:!patientSnapshot,title:'Insert a cumulative laboratory table','data-patient-cumulative':''}),
+  patientIconButton('PatientData printout','printout',{onclick:requestPatientPrintout,disabled:!patientSnapshot||!!printoutRequest,title:'Open the existing PatientData printout','data-patient-printout':''}),
  ]);
  return el('div',{class:'patient-cluster'},[form,el('output',{role:'status','data-patient-status':'','aria-live':'polite',class:'retrieval-status',title:patientStatus},patientStatus)]);
 }
@@ -650,6 +668,61 @@ function showToast(title,message){
  setTimeout(()=>toast.remove(),7000);
 }
 function closePatientReference(){const dialog=patientReference;patientReference=null;if(!dialog)return;if(dialog.open)dialog.close();dialog.remove();}
+function stopPatientPrintout(){if(!printoutRequest)return;const request=printoutRequest;printoutRequest=null;request.controller.abort();}
+let printoutFocusTarget=null;
+function closePatientPrintout(){printoutFocusTarget=null;const dialog=document.getElementById('pdf-dialog');if(dialog?.open)dialog.close();}
+function ensurePatientPrintoutDialog(){
+ if(document.getElementById('pdf-dialog'))return;
+ const dialog=el('dialog',{id:'pdf-dialog',class:'patient-printout-dialog','aria-labelledby':'pdf-title'},[
+  el('div',{class:'dialog-toolbar'},[
+   el('h2',{id:'pdf-title'},'A4 print preview'),
+   el('button',{id:'pdf-print',type:'button'},'Print'),
+   el('a',{id:'pdf-download',class:'button secondary',download:'patient-summary.pdf'},'Download PDF'),
+   el('button',{id:'pdf-close',type:'button',class:'secondary'},'Close'),
+  ]),
+  el('p',{id:'pdf-status',role:'status'}),
+  el('iframe',{id:'pdf-preview',title:'Paginated A4 patient summary'}),
+ ]);
+ dialog.addEventListener('close',()=>{const target=printoutFocusTarget;printoutFocusTarget=null;if(target?.isConnected&&!target.disabled)target.focus();});
+ app.append(dialog);
+}
+async function loadPatientPrintout(){
+ if(!printoutModule){
+  ensurePatientPrintoutDialog();
+  printoutModule=await import(/* @vite-ignore */ '/patient-printout/static/print.js');
+ }
+ return printoutModule;
+}
+function cancelPatientPrintout(){if(!printoutRequest)return;stopPatientPrintout();setPatientStatus('PatientData printout cancelled.');updatePatientControls();}
+async function requestPatientPrintout(){
+ if(templateMode||!patientSnapshot||printoutRequest)return;
+ const trigger=document.querySelector('[data-patient-printout]'),confirmed=patientSnapshot,previousStatus=patientStatus;
+ const controller=new AbortController(),request={controller,previousStatus,snapshot:confirmed};
+ printoutRequest=request;
+ setPatientStatus('Preparing PatientData printout…');
+ updatePatientControls();
+ try{
+  const result=await fetchPrintout(confirmed,controller.signal);
+  if(printoutRequest!==request)return;
+  if(result.error){printoutRequest=null;setPatientStatus(previousStatus);updatePatientControls();showToast('PatientData printout unavailable',result.error);return;}
+  const module=await loadPatientPrintout();
+  if(printoutRequest!==request||patientSnapshot!==confirmed||controller.signal.aborted)return;
+  printoutRequest=null;setPatientStatus(previousStatus);updatePatientControls();
+  printoutFocusTarget=trigger;
+  const letterPdfMake=window.pdfMake;
+  try{
+   if(letterPdfMake)delete window.pdfMake;
+   await module.preview(result.data);
+  }catch{showToast('PatientData printout unavailable','The printout could not be prepared. Your letter is unchanged.');}
+  finally{if(letterPdfMake)window.pdfMake=letterPdfMake;}
+ }catch{
+  if(printoutRequest!==request)return;
+  printoutRequest=null;
+  if(controller.signal.aborted)setPatientStatus('PatientData printout cancelled.');
+  else{setPatientStatus(previousStatus);showToast('PatientData printout unavailable','The printout could not be prepared. Your letter is unchanged.');}
+  updatePatientControls();
+ }
+}
 function setPatientStatus(message){
  patientStatus=message;
  updatePatientControls();
@@ -663,7 +736,7 @@ async function lookupPatient(hn,refresh){
  if(templateMode)return;
  hn=hn.trim();
  if(!validHn(hn)){showToast('Invalid hospital number','Enter the full HN, including its suffix.');return;}
- cancelPatientRequest();
+ cancelPatientRequest();stopPatientPrintout();closePatientPrintout();
  const controller=new AbortController();patientRequest=controller;
  setPatientStatus('Retrieving patient information…');
  try{
@@ -691,6 +764,7 @@ function confirmPatient(snapshot,controller){
   event?.preventDefault();
   if(patientRequest!==controller||templateMode)return;
   patientRequest=null;modal.close();
+  stopPatientPrintout();closePatientPrintout();
   if(!same){
    const {template,templateKey,preset}=sessionOf(editor.state.doc);
    patientMemory.clear();closePatientReference();
@@ -782,6 +856,122 @@ function observationTable(section,entries){
   ?[entry.item.name,entry.item.instructions||'',entry.item.quantity||'',displayDate(entry.date,language)]
   :[entry.item.test,resultWithUnit(entry.item.result,entry.item.unit),entry.item.reference||'',displayDate(entry.date,language)]);
  return {type:'table',content:[{type:'tableRow',content:row(headings,true)},...rows.map(values=>({type:'tableRow',content:row(values)}))]};
+}
+// Measured against Sarabun bold 10pt PDF text plus 6pt cell padding: the widest date header is 59.8pt ("01 เม.ย. 2569"),
+// "Investigation" 60.1pt and "Units · Reference range" 105.3pt. Five dates get 88px date columns (fits 60.2pt),
+// a 150px reference column and an 88px investigation column; a sixth date drops to 78px and warns.
+const CUMULATIVE_MIN_DATE_WIDTH=88;
+const cumulativeWeights=dateCount=>[9,...Array(dateCount).fill(9),15];
+function cumulativeTableNode(cumulative,investigationIds,dates){
+ const table=cumulativeTable(cumulative,investigationIds,dates);
+ if(!table.dates.length||!table.rows.length)return null;
+ const thai=language==='th',columns=table.dates.length+2,widths=columnWidths(cumulativeWeights(table.dates.length));
+ const cell=(value,column,{type='tableCell',colspan=1,colwidth=null}={})=>({type,attrs:{colspan,rowspan:1,...(colwidth?{colwidth}:{})},content:[{type:'paragraph',content:value?[{type:'text',text:String(value)}]:[]}]});
+ const header=[cell(thai?'การตรวจ':'Investigation',0,{type:'tableHeader',colwidth:[widths[0]]}),...table.dates.map((date,index)=>cell(displayDate(date,language),index+1,{type:'tableHeader',colwidth:[widths[index+1]]})),cell(thai?'หน่วย · ค่าอ้างอิง':'Units · Reference range',columns-1,{type:'tableHeader',colwidth:[widths[columns-1]]})];
+ const rows=[{type:'tableRow',content:header}];
+ for(const entry of table.rows){
+  if(entry.type==='group'){rows.push({type:'tableRow',content:[cell(entry.label,0,{type:'tableHeader',colspan:columns})]});continue;}
+  rows.push({type:'tableRow',content:[cell(entry.label,0,{colwidth:[widths[0]]}),...entry.values.map((value,index)=>cell(value,index+1,{colwidth:[widths[index+1]]})),cell(entry.reference,columns-1,{colwidth:[widths[columns-1]]})]});
+ }
+ return {type:'table',content:rows};
+}
+function cumulativeTableDom(node){
+ const container=el('div',{class:'cumulative-preview'});
+ if(!node)return container;
+ container.append(DOMSerializer.fromSchema(editor.schema).serializeNode(editor.schema.nodeFromJSON(node)));
+ return container;
+}
+function showCumulativeLabs(){
+ if(templateMode||!patientSnapshot)return;
+ const snapshot=patientSnapshot,cumulative=snapshot.laboratory?.cumulative;
+ if(!cumulative)return;
+ closePatientReference();
+ const investigations=cumulativeInvestigations(cumulative),allDates=cumulative.dates||[];
+ const selectedInvestigations=new Set(),selectedDates=new Set(allDates);
+ let bookmark=editor.state.selection.getBookmark();
+ const track=({transaction})=>{bookmark=bookmark.map(transaction.mapping);};
+ editor.on('transaction',track);
+ const filter=el('input',{type:'search',class:'catalogue-search',placeholder:'Search investigations or groups','aria-label':'Search cumulative laboratory investigations'});
+ const invList=el('div',{class:'patient-reference-results cumulative-list'});
+ const dateList=el('div',{class:'patient-reference-results cumulative-list cumulative-date-list'});
+ const preview=el('div',{class:'cumulative-preview-host',tabindex:0,'aria-label':'Cumulative table preview'});
+ const warning=el('p',{class:'cumulative-warning',role:'alert',hidden:true});
+ const count=el('output',{role:'status','aria-live':'polite'});
+ let dialog;
+ const toggle=(set,id,on)=>{if(on)set.add(id);else set.delete(id);sync();};
+ const selectAllInvestigations=button('Select all investigations',()=>{for(const item of investigations)selectedInvestigations.add(item.id);drawInvestigations();sync();});
+ const clearInvestigations=button('Clear investigations',()=>{selectedInvestigations.clear();drawInvestigations();sync();});
+ const selectAllDates=button('Select all dates',()=>{for(const date of allDates)selectedDates.add(date);drawDates();sync();});
+ const clearDates=button('Clear dates',()=>{selectedDates.clear();drawDates();sync();});
+ const insert=button('Insert cumulative table',()=>{
+  if(snapshot!==patientSnapshot||!selectedInvestigations.size||!selectedDates.size)return;
+  if(columnWidths(cumulativeWeights(selectedDates.size))[1]<CUMULATIVE_MIN_DATE_WIDTH)return;
+  const node=cumulativeTableNode(cumulative,selectedInvestigations,selectedDates);if(!node)return;
+  const selection=bookmark.resolve(editor.state.doc),position=tableInsertionPosition(selection.from,selection);
+  const table=editor.schema.nodeFromJSON(node);
+  const tr=closeHistory(editor.state.tr);tr.insert(position,table);
+  tr.setSelection(TextSelection.near(tr.doc.resolve(Math.min(tr.doc.content.size,position+3))));
+  editor.view.dispatch(tr.scrollIntoView());
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  dialog.close();editor.view.focus();
+ },{class:'primary',disabled:true,'data-insert-cumulative':''});
+ const drawInvestigations=()=>{
+  const query=filter.value.trim().toLowerCase(),grouped=investigations.some(item=>item.group);let previous=null;
+  invList.replaceChildren();
+  for(const item of investigations){
+   if(query&&!`${item.label} ${item.group}`.toLowerCase().includes(query))continue;
+   if(grouped&&item.group!==previous){invList.append(el('h4',{class:'cumulative-group'},item.group||'Other reported tests'));previous=item.group;}
+   invList.append(el('label',{class:'field-choice'},[
+    el('input',{type:'checkbox','aria-label':item.label,checked:selectedInvestigations.has(item.id),onchange:event=>toggle(selectedInvestigations,item.id,event.target.checked)}),
+    el('span',{},item.label),...(item.review?[el('small',{class:'review-badge'},'Requires review')]:[]),
+   ]));
+  }
+  if(!invList.children.length)invList.append(el('p',{class:'empty-choices',role:'status'},investigations.length?'No matching investigations.':'No cumulative laboratory data is available for this patient.'));
+ };
+ const drawDates=()=>{
+  dateList.replaceChildren();
+  for(const date of allDates)dateList.append(el('label',{class:'field-choice'},[
+   el('input',{type:'checkbox','aria-label':displayDate(date,language),checked:selectedDates.has(date),onchange:event=>toggle(selectedDates,date,event.target.checked)}),
+   el('span',{},displayDate(date,language)),
+  ]));
+  if(!allDates.length)dateList.append(el('p',{class:'empty-choices',role:'status'},'No cumulative laboratory dates.'));
+ };
+ const sync=()=>{
+  const invCount=selectedInvestigations.size,dateCount=selectedDates.size;
+  const valid=snapshot===patientSnapshot&&invCount>0&&dateCount>0;
+  const tooWide=dateCount>0&&columnWidths(cumulativeWeights(dateCount))[1]<CUMULATIVE_MIN_DATE_WIDTH;
+  const node=valid?cumulativeTableNode(cumulative,selectedInvestigations,selectedDates):null;
+  preview.replaceChildren(node?cumulativeTableDom(node):el('p',{class:'empty-choices'},'Select investigations and dates to preview the cumulative table.'));
+  warning.hidden=!tooWide;
+  warning.textContent=tooWide?`${dateCount} dates make the date columns too narrow for a readable A4 portrait table. Select fewer dates.`:'';
+  insert.disabled=!node||tooWide;
+  insert.textContent=`Insert cumulative table (${invCount} investigation${invCount===1?'':'s'}, ${dateCount} date${dateCount===1?'':'s'})`;
+  count.textContent=`${invCount} of ${investigations.length} investigations · ${dateCount} of ${allDates.length} dates${snapshot===patientSnapshot?'':' · Patient session changed'}`;
+  selectAllInvestigations.disabled=!investigations.length||invCount===investigations.length;
+  clearInvestigations.disabled=!invCount;
+  selectAllDates.disabled=!allDates.length||dateCount===allDates.length;
+  clearDates.disabled=!dateCount;
+ };
+ dialog=el('dialog',{class:'reference-dialog cumulative-dialog','aria-label':'Cumulative laboratory table'},[
+  el('div',{class:'dialog-header'},[el('h2',{},'Cumulative laboratory table'),button(ui('close'),()=>dialog.close(),{class:'dialog-close'})]),
+  filter,
+  el('div',{class:'reference-toolbar'},[
+   el('div',{class:'cumulative-actions'},[el('strong',{},'Investigations'),selectAllInvestigations,clearInvestigations]),
+   el('div',{class:'cumulative-actions'},[el('strong',{},'Dates'),selectAllDates,clearDates]),
+   count,
+  ]),
+  el('div',{class:'cumulative-selectors'},[
+   el('section',{class:'cumulative-panel','aria-label':'Investigations'},[el('h3',{},'Investigations'),invList]),
+   el('section',{class:'cumulative-panel','aria-label':'Dates'},[el('h3',{},'Dates'),dateList]),
+  ]),
+  el('section',{class:'cumulative-panel cumulative-preview-panel','aria-label':'Cumulative table preview'},[el('h3',{},'Preview'),preview]),
+  warning,
+  el('div',{class:'dialog-actions'},[insert]),
+ ]);
+ filter.addEventListener('input',drawInvestigations);
+ dialog.addEventListener('close',()=>{editor.off('transaction',track);dialog.remove();if(patientReference===dialog)patientReference=null;if(editor&&!editor.isDestroyed)editor.view.focus();});
+ patientReference=dialog;app.append(dialog);
+ drawInvestigations();drawDates();sync();dialog.showModal();filter.focus();
 }
 function showPatientReference(section){
  closePatientReference();
@@ -1348,7 +1538,7 @@ async function exportDocument(action){
  }catch{showMessage(tr('ไม่สามารถสร้าง PDF ได้ ข้อมูลในเอกสารยังอยู่ครบ กรุณาลองอีกครั้ง','Unable to generate the PDF. Your letter is preserved. Please try again.'));}
  finally{busy=false;}
 }
-function clearForm(){if(dirty&&!confirm('Clear all patient information, pictures and edits in every retained template? Doctor preferences and the selected template/language are kept.'))return;const {template,templateKey,preset}=sessionOf(editor.state.doc);saveDoctorPreferences();cancelPatientRequest();closePatientReference();patientSnapshot=null;patientHn='';patientStatus='';patientMemory.clear();dirty=false;openTemplate(template,true,templates.find(record=>record.id===templateKey),preset);}
+function clearForm(){if(dirty&&!confirm('Clear all patient information, pictures and edits in every retained template? Doctor preferences and the selected template/language are kept.'))return;const {template,templateKey,preset}=sessionOf(editor.state.doc);saveDoctorPreferences();cancelPatientRequest();stopPatientPrintout();closePatientPrintout();closePatientReference();patientSnapshot=null;patientHn='';patientStatus='';patientMemory.clear();dirty=false;openTemplate(template,true,templates.find(record=>record.id===templateKey),preset);}
 window.clinical={editor:null,payload,setValue,addSections,switchTemplate:navigate,get layout(){return layout;},get dirty(){return dirty;}};
 document.addEventListener('fieldchoices',event=>{if(!editor)return;const entry=fieldsInOrder(editor).find(f=>f.node.attrs.occurrence===event.detail.occurrence);if(entry)choiceDialog(entry,event.detail.automatic);});
 document.addEventListener('fieldinputlimit',event=>showMessage('The pasted value exceeds this field’s input limit. The existing value was kept. '+(definition(event.detail.id).inputHint||'')));
@@ -1371,4 +1561,4 @@ async function initialiseApplication(){
  await openTemplate(templateAtPath(location.pathname));
 }
 initialiseApplication();
-window.addEventListener('pagehide',cancelPatientRequest);
+window.addEventListener('pagehide',()=>{stopPatientPrintout();cancelPatientRequest();});

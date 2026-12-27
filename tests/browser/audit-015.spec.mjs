@@ -125,6 +125,8 @@ test('toolbar preserves readable Audit 014 typography, matching selectors and re
     expect(styles[name], name).toMatchObject({ fontFamily: 'Sarabun, sans-serif', fontSize: '13px', fontWeight: '400', height: '36px', boxSizing: 'border-box' });
   }
   expect(await page.locator('#toolbar .toolbar-separator').count()).toBeGreaterThanOrEqual(3);
+  // Audit 020 adds authorised labelled patient integration buttons; single-row grouping is verified at wide desktop width.
+  await page.setViewportSize({ width: 1920, height: 1080 });
   const layout = await page.evaluate(() => {
     const brand = document.querySelector('.toolbar-brand').getBoundingClientRect();
     const first = document.querySelector('[aria-label="Document template"]').getBoundingClientRect();

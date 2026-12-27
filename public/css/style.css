@@ -1682,6 +1682,7 @@
   display: inline-block;
   font-size: 12px;
   line-height: 1.2;
+  width: 230px;
   max-width: 230px;
   min-height: 16px;
   white-space: nowrap;
@@ -1720,6 +1721,7 @@
     width: 80px;
   }
   .retrieval-status {
+    width: 160px;
     max-width: 160px;
   }
 }
@@ -1728,6 +1730,7 @@
     width: 60px;
   }
   .retrieval-status {
+    width: 120px;
     max-width: 120px;
   }
 }
@@ -2135,6 +2138,173 @@
 }
 .reference-dialog .reference-list .field-choice small {
   line-height: 1.25;
+}
+.patient-lookup .patient-action {
+  gap: 6px;
+}
+.patient-lookup .patient-action svg {
+  flex: none;
+}
+.editor-app dialog.cumulative-dialog {
+  width: min(1040px,calc(100vw - 32px));
+  max-height: 88vh;
+}
+.cumulative-dialog .cumulative-selectors {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,220px);
+  gap: 12px;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.cumulative-dialog .cumulative-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.cumulative-dialog .cumulative-panel>h3 {
+  font-size: 13px;
+  margin: 0 0 4px;
+}
+.cumulative-dialog .cumulative-preview-panel {
+  grid-column: 1/-1;
+  min-height: 120px;
+}
+.cumulative-dialog .cumulative-list {
+  max-height: 180px;
+  overflow: auto;
+  border: 1px solid #e3eaed;
+  border-radius: 6px;
+  padding: 4px 8px;
+}
+.cumulative-dialog .cumulative-group {
+  font-size: 11px;
+  font-weight: 700;
+  color: #57727e;
+  margin: 8px 0 2px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.cumulative-dialog .cumulative-list .field-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  border-bottom: 1px solid #edf1f3;
+  font-size: 13px;
+}
+.cumulative-dialog .cumulative-list .field-choice small {
+  margin-left: auto;
+  font-size: 11px;
+  color: #65818c;
+}
+.cumulative-dialog .cumulative-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.cumulative-dialog .cumulative-actions button {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+.cumulative-dialog .cumulative-warning {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.35;
+  background: #fff7e0;
+  border: 1px solid #ecd9a3;
+  border-radius: 6px;
+  color: #5b4a11;
+}
+.cumulative-dialog .cumulative-preview-host {
+  min-height: 120px;
+  max-height: 32vh;
+  overflow: auto;
+  border: 1px solid #e3eaed;
+  border-radius: 6px;
+  padding: 6px;
+  background: #fff;
+}
+.cumulative-dialog .cumulative-preview table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.cumulative-dialog .cumulative-preview th,.cumulative-dialog .cumulative-preview td {
+  border: 1px solid #91a7b2;
+  padding: 2pt 3pt;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  font-size: 8.5pt;
+  text-align: left;
+}
+.cumulative-dialog .cumulative-preview th {
+  font-weight: 700;
+  background: #edf2f4;
+}
+@media (max-width:760px) {
+  .cumulative-dialog .cumulative-selectors {
+    grid-template-columns: minmax(0,1fr);
+  }
+}
+.editor-app dialog.patient-printout-dialog {
+  width: min(1050px,95vw) !important;
+  height: 90vh;
+  overflow: hidden !important;
+  display: flex;
+  flex-direction: column;
+}
+.editor-app dialog.patient-printout-dialog:not([open]) {
+  display: none;
+}
+.patient-printout-dialog .dialog-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+}
+.patient-printout-dialog .dialog-toolbar h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0 !important;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: left;
+}
+.patient-printout-dialog .button,.patient-printout-dialog button {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid #ccd6da;
+  background: #fff;
+  color: #173f4b;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  box-sizing: border-box;
+}
+.patient-printout-dialog .button:hover,.patient-printout-dialog button:hover {
+  background: #edf5f6;
+  border-color: #7ba5b0;
+}
+.patient-printout-dialog #pdf-status {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: #4b626d;
+  min-height: 16px;
+}
+.patient-printout-dialog #pdf-preview {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 1px solid #e1e6e9;
 }
 @property --tw-rotate-x {
   syntax: "*";

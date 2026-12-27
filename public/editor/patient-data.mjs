@@ -41,6 +41,75 @@ function selectedEntry(entry) {
   return Object.keys(out).length ? out : undefined;
 }
 
+function cumulativeData(input) {
+  if (input == null) return { dates: [], rows: [] };
+  if (typeof input !== 'object' || Array.isArray(input)
+    || !Array.isArray(input.dates) || !input.dates.every(isoDate)
+    || !Array.isArray(input.rows)) {
+    throw new Error('Invalid cumulative laboratory data');
+  }
+  const dateSet = new Set(input.dates);
+  const optionalNumber = value => value == null || (Number.isInteger(value) && value >= 0 && value <= 1_000_000);
+  const rows = input.rows.map(row => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)
+      || !text(row.id, 200) || !row.id.trim()
+      || !text(row.label, 300) || !row.label.trim()
+      || !optionalText(row.unit, 100) || !optionalText(row.reference, 300) || !optionalText(row.group, 200)
+      || !optionalNumber(row.group_order) || !optionalNumber(row.report_order) || !optionalNumber(row.item_order)
+      || (row.review != null && typeof row.review !== 'boolean')
+      || !Array.isArray(row.observations) || !row.observations.length) {
+      throw new Error('Invalid cumulative laboratory row');
+    }
+    const observations = row.observations.map(item => {
+      if (!item || typeof item !== 'object' || Array.isArray(item)
+        || !text(item.id, 200) || !isoDate(item.date) || !dateSet.has(item.date)
+        || !text(item.value, 4096) || !item.value.trim()) {
+        throw new Error('Invalid cumulative laboratory observation');
+      }
+      return { id: item.id, date: item.date, value: item.value };
+    });
+    return {
+      id: row.id, label: row.label, unit: row.unit || '', reference: row.reference || '', group: row.group || '',
+      review: row.review === true, observations,
+    };
+  });
+  return { dates: [...input.dates], rows };
+}
+
+export function cumulativeInvestigations(cumulative) {
+  const investigations = new Map();
+  for (const row of cumulative?.rows || []) {
+    if (!investigations.has(row.id)) investigations.set(row.id, { id: row.id, label: row.label, group: row.group || '', review: false });
+    if (row.review) investigations.get(row.id).review = true;
+  }
+  return [...investigations.values()];
+}
+
+export function cumulativeTable(cumulative, investigationIds, selectedDates) {
+  const investigations = new Set(investigationIds), dates = new Set(selectedDates);
+  const orderedDates = (cumulative?.dates || []).filter(date => dates.has(date));
+  const rows = dates.size ? (cumulative?.rows || []).filter(row => investigations.has(row.id)) : [];
+  if (!orderedDates.length || !rows.length) return { dates: [], rows: [], grouped: false };
+  const grouped = rows.some(row => row.group);
+  const entries = [];
+  let previousGroup = null;
+  for (const row of rows) {
+    if (grouped && row.group !== previousGroup) {
+      entries.push({ type: 'group', label: row.group || 'Other reported tests' });
+      previousGroup = row.group;
+    }
+    const values = orderedDates.map(date => {
+      const items = [...new Set(row.observations.filter(item => item.date === date).map(item => item.value))];
+      return items.length ? items.join(' · ') : '—';
+    });
+    entries.push({
+      type: 'data', id: row.id, label: row.label, values, review: row.review,
+      reference: [row.unit, row.reference].filter(Boolean).join(' · ') || '—',
+    });
+  }
+  return { dates: orderedDates, rows: entries, grouped };
+}
+
 export function validateSnapshot(raw, requestedHn) {
   const patient = raw?.patient;
   const laboratory = raw?.laboratory;
@@ -83,6 +152,7 @@ export function validateSnapshot(raw, requestedHn) {
     }
     return { name: group.name || '', order: group.order, ids: [...group.ids] };
   });
+  const cumulative = cumulativeData(laboratory.cumulative);
   const reviewRequired = laboratory.review_required.map(entry => {
     if (!entry || typeof entry !== 'object' || !text(entry.field, 100) || !text(entry.label, 200)
       || !text(entry.message, 500) || (entry.ids != null && (!Array.isArray(entry.ids) || !entry.ids.every(id => typeof id === 'string' && id.length <= 200)))) {
@@ -109,6 +179,7 @@ export function validateSnapshot(raw, requestedHn) {
       selected,
       groups,
       review_required: reviewRequired,
+      cumulative,
     },
     medications: { status: medications.status, history },
     status: raw.status, cached: raw.cached, retrievedAt: raw.retrieved_at,
@@ -166,6 +237,37 @@ export function patientImportValues(snapshot, language = 'en') {
     }
   }
   return { ...values, ...demographics(snapshot?.patient || {}) };
+}
+
+export async function fetchPrintout(snapshot, signal) {
+  const hn = snapshot?.patient?.hn, retrievedAt = snapshot?.retrievedAt;
+  if (!hn || !retrievedAt) return { error: 'Confirm a patient before requesting the PatientData printout.' };
+  const response = await fetch('/api/v1/letter-printout', {
+    method: 'POST', cache: 'no-store', signal,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ hn, retrieved_at: retrievedAt }),
+  });
+  if (!response.ok) {
+    const messages = {
+      409: 'The cached PatientData snapshot is unavailable or has changed. Use Refresh, then try again.',
+      429: 'Patient lookup is busy. Try again shortly.',
+      504: 'PatientData printout timed out.',
+    };
+    return { error: messages[response.status] || 'The PatientData printout is unavailable.' };
+  }
+  let data;
+  try { data = await response.json(); } catch {
+    return { error: 'The provider returned an invalid PatientData printout.' };
+  }
+  if (data?.schema_version !== 1 || data.hn !== hn || data.retrieved_at !== retrievedAt
+    || data.identity_verified !== true || data.patient?.hn !== hn || typeof data.patient?.name !== 'string'
+    || !Array.isArray(data.labs) || !Array.isArray(data.visits)
+    || !data.sections || typeof data.sections !== 'object'
+    || !data.labs.every(lab => lab && typeof lab === 'object' && typeof lab.date === 'string' && typeof lab.test_name === 'string' && typeof lab.result === 'string')
+    || !data.visits.every(visit => visit && typeof visit === 'object' && typeof visit.date === 'string' && Array.isArray(visit.medications))) {
+    return { error: 'The provider returned invalid or mismatched PatientData printout data.' };
+  }
+  return { data };
 }
 
 export async function fetchSnapshot(hn, forceRefresh, signal) {

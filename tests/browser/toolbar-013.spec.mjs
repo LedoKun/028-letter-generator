@@ -15,11 +15,13 @@ function rowSpread(page, selector) {
 }
 
 test('patient retrieval shares the first toolbar row while editing controls stay on one second row', async ({ page }) => {
+  // Audit 020 adds authorised labelled patient integration buttons; the single first-row layout is verified at wide desktop width.
+  await page.setViewportSize({ width: 1920, height: 1000 });
   await open(page);
   await expect(page.locator('.main-tools .patient-lookup')).toBeVisible();
   expect(await rowSpread(page, '.main-left > *')).toBeLessThan(12);
   expect(await rowSpread(page, '.format-tools > *, .main-actions > *')).toBeLessThan(12);
-  for (const name of ['Templates', 'Fetch', 'Refresh', 'Labs', 'Medications', 'Clear Form', 'PDF Preview', 'Print', 'Download PDF']) {
+  for (const name of ['Templates', 'Fetch', 'Refresh', 'Labs', 'Medications', 'Cumulative labs', 'PatientData printout', 'Clear Form', 'PDF Preview', 'Print', 'Download PDF']) {
     await expect(page.getByRole('button', { name, exact: true })).toBeVisible();
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

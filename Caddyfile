@@ -13,7 +13,8 @@
 		respond @getStatus `{"enabled":false}` 200
 		respond 405
 	}
-	handle /api/v1/letter-data {
+	@letter_api path /api/v1/letter-data /api/v1/letter-printout
+	handle @letter_api {
 		header Content-Type application/json
 		respond `{"schema_version":1,"error":{"code":"INTEGRATION_DISABLED","message":"Patient lookup is unavailable."}}` 503
 	}
@@ -26,7 +27,8 @@
 		respond @getStatus `{"enabled":true}` 200
 		respond 405
 	}
-	handle /api/v1/letter-data {
+	@letter_api path /api/v1/letter-data /api/v1/letter-printout
+	handle @letter_api {
 		@badMethod not method POST
 		@wrongOrigin not header Origin {$SITE_ORIGIN}
 		@wrongType not header_regexp Content-Type (?i)^application/json(?:\s*;.*)?$
@@ -48,6 +50,15 @@
 			}
 		}
 	}
+	handle /patient-printout/static/* {
+		uri strip_prefix /patient-printout
+		reverse_proxy {$PATIENT_DATA_URL} {
+			header_up Host {upstream_hostport}
+			transport http {
+				tls_trust_pool file {$PATIENT_DATA_CA_CERT}
+			}
+		}
+	}
 }
 
 https://{$SITE_HOST:localhost}:{$HTTPS_PORT:4000} {
@@ -62,7 +73,7 @@ https://{$SITE_HOST:localhost}:{$HTTPS_PORT:4000} {
 		file_server
 	}
 	handle_errors {
-		@lookup path /api/v1/letter-data
+		@lookup path /api/v1/letter-data /api/v1/letter-printout
 		header @lookup Content-Type application/json
 		header @lookup Cache-Control no-store
 		respond @lookup `{"schema_version":1,"error":{"code":"SERVICE_UNAVAILABLE","message":"Patient lookup is unavailable."}}` {err.status_code}

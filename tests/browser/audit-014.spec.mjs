@@ -353,7 +353,8 @@ test('toolbar wraps responsively without overflow at representative desktop and 
       const spread = rows => Math.max(...rows) - Math.min(...rows);
       return { first: spread(tops('.main-left > *')), second: spread(tops('.format-tools > *, .main-actions > *')) };
     });
-    expect(rows.first).toBeLessThan(12);
+    // Audit 020 adds authorised labelled patient integration buttons; the first row may wrap at narrower desktop widths.
+    if (width >= 1920) expect(rows.first).toBeLessThan(12);
     if (width >= 1440) expect(rows.second).toBeLessThan(12);
   }
   await page.setViewportSize({ width: 760, height: 800 });
