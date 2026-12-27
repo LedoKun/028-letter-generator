@@ -24,9 +24,9 @@ test('editable tables retain cells through keyboard navigation, layout and PDF c
   await page.keyboard.press('Tab');
   await page.keyboard.insertText('Second cell');
   await expect(table.locator('th').nth(1)).toHaveText('Second cell');
-  await tableAction(page, 'Add row');
+  await tableAction(page, 'Insert below');
   await expect(table.locator('tr')).toHaveCount(4);
-  await tableAction(page, 'Add column');
+  await tableAction(page, 'Insert right');
   await expect(table.locator('tr').last().locator('td')).toHaveCount(4);
 
   const pdf = await page.evaluate(async () => {
@@ -50,8 +50,8 @@ test('Delete entire table removes a one-cell table completely and Undo/Redo rest
   const table = page.locator('.tiptap table');
   await expect(table.locator('tr')).toHaveCount(3);
   await table.locator('td').first().click();
-  for (let i = 0; i < 2; i++) await tableAction(page, 'Remove row');
-  for (let i = 0; i < 2; i++) await tableAction(page, 'Remove column');
+  for (let i = 0; i < 2; i++) await tableAction(page, 'Delete row');
+  for (let i = 0; i < 2; i++) await tableAction(page, 'Delete column');
   await expect(table.locator('tr')).toHaveCount(1);
   await expect(table.locator('th, td')).toHaveCount(1);
   await table.locator('th, td').first().click();

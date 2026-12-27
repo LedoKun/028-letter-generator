@@ -13,7 +13,7 @@ const ALLOWED_TAGS = new Set([
   'P', 'BR', 'DIV', 'H1', 'H2', 'H3', 'H4',
   'STRONG', 'B', 'EM', 'I', 'U', 'SPAN',
   'UL', 'OL', 'LI',
-  'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TH', 'TD',
+  'TABLE', 'COLGROUP', 'COL', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TH', 'TD',
 ]);
 const DROP_WITH_CONTENT = new Set([
   'SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'META', 'LINK', 'NOSCRIPT', 'TEMPLATE', 'SVG',
@@ -58,6 +58,13 @@ export function sanitizePastedHtml(html, docImpl = globalThis.document) {
       const rowspan = Number(node.getAttribute('rowspan'));
       if (Number.isInteger(colspan) && colspan > 1 && colspan <= 12) out.setAttribute('colspan', String(colspan));
       if (Number.isInteger(rowspan) && rowspan > 1 && rowspan <= 12) out.setAttribute('rowspan', String(rowspan));
+      const colwidth = node.getAttribute('colwidth');
+      if (colwidth && /^\d+(?:,\d+)*$/.test(colwidth) && colwidth.split(',').length <= 12) out.setAttribute('colwidth', colwidth);
+    }
+    if (tag === 'COL') {
+      const style = (node.getAttribute('style') || '').replace(/;\s*$/, '').trim();
+      const width = /^(width|min-width)\s*:\s*(\d+(?:\.\d+)?)px$/i.exec(style);
+      if (width) out.style[width[1].toLowerCase()] = `${width[2]}px`;
     }
     for (const child of node.childNodes) {
       const safe = walk(child);
@@ -69,6 +76,11 @@ export function sanitizePastedHtml(html, docImpl = globalThis.document) {
   for (const child of parsed.content.childNodes) {
     const safe = walk(child);
     if (safe) container.append(safe);
+  }
+  const sliceNode = parsed.content.firstElementChild, sliceValue = sliceNode?.getAttribute?.('data-pm-slice') || '';
+  const sliceMatch = /^(\d+) (\d+)(?: -(\d+))? (.*)$/.exec(sliceValue);
+  if (sliceMatch) {
+    try { JSON.parse(sliceMatch[4]); container.firstElementChild?.setAttribute('data-pm-slice', sliceValue); } catch {}
   }
   return container.innerHTML;
 }

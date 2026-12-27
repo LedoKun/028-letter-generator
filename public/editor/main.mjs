@@ -1,11 +1,11 @@
-import { Editor } from '@tiptap/core';
+import { Editor, Extension } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { TextStyle, FontSize } from '@tiptap/extension-text-style';
 import TextAlign from '@tiptap/extension-text-align';
 import { TableKit } from '@tiptap/extension-table';
 import { closeHistory } from '@tiptap/pm/history';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
-import { EditorState, TextSelection } from '@tiptap/pm/state';
+import { EditorState, Selection, TextSelection } from '@tiptap/pm/state';
 import { TEMPLATE_NAMES, definition, label } from './fields.mjs';
 import { INSERT_BLOCKS, TEMPLATE_PRESETS, createDocument, buildBlock, medicationRow, referralPoint, sectionDefaults, availableBlocks } from './templates.mjs';
 import { hydrate, sessionOf, valueOf, displayValue, normalise, recalculate, validateDocument, walk, newId } from './model.mjs';
@@ -74,46 +74,256 @@ function selectControl(name,options,fn){const select=el('select',{'aria-label':n
 function format(text,command,title){return button(text,()=>editor.chain().focus()[command]().run(),{title,onmousedown:e=>e.preventDefault(),'aria-label':title,'data-command':command,'aria-pressed':editor?.isActive(command.replace('toggle','').toLowerCase())||false});}
 function icon(paths){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');for(const [key,value]of Object.entries({viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':true,focusable:false}))svg.setAttribute(key,value);for(const d of paths){const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',d);svg.append(path);}return svg;}
 
+let tableTrigger=null;
 function tableContext(){
  if(!editor)return null;
- const {state}=editor,{selection}=state;
+ const {selection}=editor.state;
  if(selection.node?.type.name==='table')return {pos:selection.from,node:selection.node};
- const $from=selection.$from;
+ const $from=selection.$anchorCell||selection.$from;
  for(let depth=$from.depth;depth>0;depth--)if($from.node(depth).type.name==='table')return {pos:$from.before(depth),node:$from.node(depth)};
  return null;
 }
-function tableInSelection(){return !!tableContext();}
-function selectEntireTable(){
+function activeTableCell(){
+ const context=tableContext();if(!context)return null;
+ const {selection}=editor.state,map=TableMap.get(context.node),tableStart=context.pos+1;
+ let anchorPos=null,headPos=null;
+ if(selection instanceof CellSelection){anchorPos=selection.$anchorCell.pos;headPos=selection.$headCell.pos;}
+ else if(selection.node?.type.name==='table'){anchorPos=headPos=tableStart+map.map[0];}
+ else for(let depth=selection.$from.depth;depth>0;depth--){const role=selection.$from.node(depth).type.spec.tableRole;if(role==='cell'||role==='header_cell'){anchorPos=headPos=selection.$from.before(depth);break;}}
+ if(anchorPos===null)return null;
+ const anchorOffset=anchorPos-tableStart,headOffset=headPos-tableStart;
+ if(anchorOffset<0||headOffset<0)return null;
+ const rect=map.rectBetween(anchorOffset,headOffset),anchorRect=map.findCell(anchorOffset);
+ return {...context,map,tableStart,anchorPos,headPos,cellPos:anchorPos,rect,anchorRect,row:rect.top,col:rect.left,isRowSelection:selection instanceof CellSelection&&selection.isRowSelection(),isColSelection:selection instanceof CellSelection&&selection.isColSelection()};
+}
+function setEditorSelection(selection,close=false){
+ let tr=editor.state.tr.setSelection(selection).scrollIntoView();
+ if(close)tr=closeHistory(tr);
+ editor.view.dispatch(tr);editor.view.focus();return true;
+}
+function tableSelection(kind){
+ const cell=activeTableCell();if(!cell)return false;
+ const doc=editor.state.doc,$anchor=doc.resolve(cell.anchorPos);
+ let selection;
+ if(kind==='row')selection=CellSelection.rowSelection($anchor);
+ else if(kind==='column')selection=CellSelection.colSelection($anchor);
+ else if(kind==='table'){const first=cell.tableStart+cell.map.map[0],last=cell.tableStart+cell.map.map[cell.map.map.length-1];selection=CellSelection.create(doc,first,last);}
+ else selection=CellSelection.create(doc,cell.anchorPos,cell.anchorPos);
+ return setEditorSelection(selection,kind==='table');
+}
+function selectEntireTable(){return tableSelection('table');}
+function selectTableCellAt(row,col){
  const context=tableContext();if(!context)return false;
- const map=TableMap.get(context.node),offset=map.map;
- if(!offset.length)return false;
- const first=context.pos+1+offset[0],last=context.pos+1+offset[offset.length-1];
- const selection=CellSelection.create(editor.state.doc,first,last);
- const tr=editor.state.tr.setSelection(selection);closeHistory(tr);
- editor.view.dispatch(tr.scrollIntoView());editor.view.focus();return true;
+ const map=TableMap.get(context.node),tableStart=context.pos+1;
+ const r=Math.max(0,Math.min(row,map.height-1)),c=Math.max(0,Math.min(col,map.width-1));
+ const pos=tableStart+map.map[r*map.width+c];
+ return setEditorSelection(TextSelection.near(editor.state.doc.resolve(pos+1),1));
+}
+function insertTableRow(direction){
+ const cell=activeTableCell();if(!cell)return false;
+ const row=direction==='above'?cell.rect.top:cell.rect.bottom,column=cell.rect.left;
+ const ok=editor.chain().focus()[direction==='above'?'addRowBefore':'addRowAfter']().run();
+ if(!ok){setTableDialogStatus('The row could not be inserted here.');return false;}
+ selectTableCellAt(row,column);return true;
+}
+function insertTableColumn(direction){
+ const cell=activeTableCell();if(!cell)return false;
+ const column=direction==='left'?cell.rect.left:cell.rect.right,row=cell.rect.top;
+ const ok=editor.chain().focus()[direction==='left'?'addColumnBefore':'addColumnAfter']().run();
+ if(!ok){setTableDialogStatus('The column could not be inserted here.');return false;}
+ selectTableCellAt(row,column);return true;
 }
 function deleteEntireTable(){
  const context=tableContext();if(!context)return false;
  editor.view.dispatch(closeHistory(editor.state.tr));
- if(editor.can().deleteTable())return editor.chain().focus().deleteTable().run();
- editor.view.dispatch(editor.state.tr.delete(context.pos,context.pos+context.node.nodeSize).scrollIntoView());editor.view.focus();return true;
+ let ok=editor.can().deleteTable()&&editor.chain().focus().deleteTable().run();
+ if(!ok){editor.view.dispatch(editor.state.tr.delete(context.pos,context.pos+context.node.nodeSize).scrollIntoView());ok=true;}
+ editor.view.focus();return ok;
 }
-function openTableMenu(trigger){
- const inTable=tableInSelection();
- const action=(text,fn,{disabled=false,danger=false}={})=>button(text,()=>{document.querySelector('.editor-dropdown')?.close(false);fn();},{disabled,class:danger?'danger':''});
- const content=el('div',{class:'table-menu'},[
-  action('Insert table',()=>insertTable(),{disabled:inTable}),
-  action('Select entire table',selectEntireTable,{disabled:!inTable}),
-  action('Add row',()=>editor.chain().focus().addRowAfter().run(),{disabled:!inTable}),
-  action('Remove row',()=>editor.chain().focus().deleteRow().run(),{disabled:!inTable}),
-  action('Add column',()=>editor.chain().focus().addColumnAfter().run(),{disabled:!inTable}),
-  action('Remove column',()=>editor.chain().focus().deleteColumn().run(),{disabled:!inTable}),
-  action('Delete entire table',deleteEntireTable,{disabled:!inTable,danger:true}),
+function deleteTableRow(){
+ const cell=activeTableCell();if(!cell)return false;
+ if(cell.isColSelection&&!cell.isRowSelection){setTableDialogStatus('Select a row or cell to delete a row.');return false;}
+ if(cell.rect.top===0&&cell.rect.bottom===cell.map.height){const ok=deleteEntireTable();if(ok)closeTableDialog();return ok;}
+ const ok=editor.chain().focus().deleteRow().run();
+ if(!ok){setTableDialogStatus('This row could not be deleted.');return false;}
+ selectTableCellAt(cell.rect.top,cell.rect.left);return true;
+}
+function deleteTableColumn(){
+ const cell=activeTableCell();if(!cell)return false;
+ if(cell.isRowSelection&&!cell.isColSelection){setTableDialogStatus('Select a column or cell to delete a column.');return false;}
+ if(cell.rect.left===0&&cell.rect.right===cell.map.width){const ok=deleteEntireTable();if(ok)closeTableDialog();return ok;}
+ const ok=editor.chain().focus().deleteColumn().run();
+ if(!ok){setTableDialogStatus('This column could not be deleted.');return false;}
+ selectTableCellAt(cell.rect.top,cell.rect.left);return true;
+}
+function exitTable(direction){
+ const context=tableContext();if(!context)return false;
+ const doc=editor.state.doc;
+ if(direction>0){
+  const pos=Math.min(context.pos+context.node.nodeSize,doc.content.size),$pos=doc.resolve(pos);
+  let selection=Selection.findFrom($pos,1,true);
+  if(!selection&&$pos.parent.canReplaceWith($pos.index(),$pos.index(),editor.schema.nodes.paragraph)){
+   const tr=closeHistory(editor.state.tr).insert(pos,editor.schema.nodes.paragraph.create());
+   tr.setSelection(TextSelection.create(tr.doc,pos+1));editor.view.dispatch(tr.scrollIntoView());editor.view.focus();return true;
+  }
+  if(selection){editor.view.dispatch(editor.state.tr.setSelection(selection).scrollIntoView());editor.view.focus();return true;}
+  return false;
+ }
+ const $pos=doc.resolve(context.pos);
+ let selection=Selection.findFrom($pos,-1,true);
+ if(selection){editor.view.dispatch(editor.state.tr.setSelection(selection).scrollIntoView());editor.view.focus();return true;}
+ if($pos.parent.canReplaceWith($pos.index(),$pos.index(),editor.schema.nodes.paragraph)){
+  const tr=closeHistory(editor.state.tr).insert(context.pos,editor.schema.nodes.paragraph.create());
+  tr.setSelection(TextSelection.create(tr.doc,context.pos+1));editor.view.dispatch(tr.scrollIntoView());editor.view.focus();return true;
+ }
+ return false;
+}
+function navigateTable(direction){
+ if(!editor||!tableContext())return false;
+ const moved=direction>0?editor.commands.goToNextCell():editor.commands.goToPreviousCell();
+ if(moved)return true;
+ return exitTable(direction);
+}
+const TableNavigation=Extension.create({
+ name:'tableNavigation',priority:1100,
+ addKeyboardShortcuts(){return {Tab:()=>navigateTable(1),'Shift-Tab':()=>navigateTable(-1)};},
+});
+function currentTableDialog(){return document.querySelector('.editor-dropdown[data-table-dialog]');}
+function setTableDialogStatus(message){const status=currentTableDialog()?.querySelector('.table-tool-status');if(status)status.textContent=message||'';}
+function closeTableDialog(focus=false){const node=currentTableDialog();if(node)node.close(focus);}
+function syncTableTrigger(){
+ if(!tableTrigger)return;
+ if(!editor||document.querySelector('dialog[open]')){tableTrigger.hidden=true;return;}
+ const cell=activeTableCell();
+ if(!cell){tableTrigger.hidden=true;const dialog=currentTableDialog();if(dialog?.dataset.hasTable==='true')dialog.close(false);return;}
+ const dom=editor.view.nodeDOM(cell.cellPos);
+ if(!dom||typeof dom.getBoundingClientRect!=='function'){tableTrigger.hidden=true;return;}
+ const rect=dom.getBoundingClientRect();
+ if(!rect.width&&!rect.height){tableTrigger.hidden=true;return;}
+ const toolbarBottom=document.querySelector('#toolbar').getBoundingClientRect().bottom;
+ const width=tableTrigger.offsetWidth||62,height=tableTrigger.offsetHeight||28;
+ tableTrigger.hidden=false;
+ tableTrigger.style.left=Math.min(window.innerWidth-width-8,Math.max(8,rect.right+6))+'px';
+ tableTrigger.style.top=Math.max(toolbarBottom+4,Math.min(window.innerHeight-height-8,rect.top))+'px';
+ const dialog=currentTableDialog();if(dialog?.reposition)dialog.reposition();
+}
+function initTableTrigger(){
+ tableTrigger=button('Table',()=>openTableDialog(tableTrigger),{class:'table-context-trigger',hidden:true,'aria-haspopup':'dialog','data-table-context':'',title:'Edit table',onmousedown:event=>event.preventDefault()});
+ app.append(tableTrigger);
+ editor.on('destroy',()=>{if(tableTrigger){tableTrigger.remove();tableTrigger=null;}});
+ syncTableTrigger();
+}
+function tableToolGroup(label,buttons){return el('div',{class:'table-tool-group'},[el('h3',{class:'table-tool-heading'},label),el('div',{class:'table-tool-buttons'},buttons)]);}
+function hasTableClipboardSelection(){const {selection}=editor.state;return selection instanceof CellSelection||!selection.empty;}
+async function writeSelectionToClipboard(mode){
+ if(!editor||!hasTableClipboardSelection()){setTableDialogStatus('Select cells, a row, a column or the table first.');return false;}
+ const selection=editor.state.selection;
+ editor.view.focus();
+ let copied=false;
+ try{copied=document.execCommand('copy');}catch{copied=false;}
+ if(!copied){
+  try{
+   const {dom,text}=editor.view.serializeForClipboard(selection.content());
+   if(navigator.clipboard?.write&&typeof ClipboardItem!=='undefined'){
+    const items={};items['text/html']=new Blob([dom.innerHTML],{type:'text/html'});items['text/plain']=new Blob([text],{type:'text/plain'});
+    await navigator.clipboard.write([new ClipboardItem(items)]);copied=true;
+   }else if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);copied=true;}
+  }catch{copied=false;}
+ }
+ if(!copied){
+  setTableDialogStatus(mode==='cut'?'Cut is unavailable here. Press Ctrl+X (or Cmd+X); nothing was removed.':'Copy is unavailable here. Press Ctrl+C (or Cmd+C).');
+  return false;
+ }
+ if(mode==='cut'){
+  if(!editor.state.selection.eq(selection)){setTableDialogStatus('Copied selected table content; selection changed, nothing was removed.');return false;}
+  editor.view.dispatch(editor.state.tr.deleteSelection().scrollIntoView().setMeta('uiEvent','cut'));
+  setTableDialogStatus('Cut selected table content.');
+ }else setTableDialogStatus('Copied selected table content.');
+ return true;
+}
+function clipboardReadTimeout(promise,ms=1500){return Promise.race([promise,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Clipboard request timed out')),ms))]);}
+async function pasteTableClipboard(){
+ if(!editor||!tableContext())return false;
+ editor.view.focus();let html='',text='';
+ try{
+  if(!navigator.clipboard?.read)throw new Error('Structured clipboard read unavailable');
+  const items=await clipboardReadTimeout(navigator.clipboard.read());
+  for(const item of items){
+   if(!html&&item.types.includes('text/html'))html=await clipboardReadTimeout(item.getType('text/html').then(blob=>blob.text()));
+   if(!text&&item.types.includes('text/plain'))text=await clipboardReadTimeout(item.getType('text/plain').then(blob=>blob.text()));
+  }
+ }catch{
+  setTableDialogStatus('Paste is unavailable here. Press Ctrl+V (or Cmd+V) to paste.');return false;
+ }
+ if(!html&&!text){setTableDialogStatus('Clipboard is empty.');return false;}
+ if(html){
+  const data=new DataTransfer();data.setData('text/html',html);if(text)data.setData('text/plain',text);
+  const event=new ClipboardEvent('paste',{bubbles:true,cancelable:true});Object.defineProperty(event,'clipboardData',{value:data});
+  editor.view.dom.dispatchEvent(event);
+ }else editor.view.pasteText(text);
+ setTableDialogStatus('Pasted from clipboard.');return true;
+}
+function openTableDialog(trigger){
+ let node=null;const controls={};
+ const statusNode=el('p',{class:'table-tool-status',role:'status','aria-live':'polite'});
+ const refresh=()=>{
+  if(!node||!node.isConnected||!editor)return;
+  const cell=activeTableCell(),inTable=!!cell,selection=editor.state.selection;
+  const copyable=inTable&&(selection instanceof CellSelection||!selection.empty);
+  controls.insert.disabled=inTable;
+  for(const key of ['cell','row','column','table','insert-above','insert-below','insert-left','insert-right','delete-table','paste'])if(controls[key])controls[key].disabled=!inTable;
+  const pureColumn=!!cell&&cell.isColSelection&&!cell.isRowSelection,pureRow=!!cell&&cell.isRowSelection&&!cell.isColSelection;
+  if(controls['delete-row'])controls['delete-row'].disabled=!inTable||pureColumn;
+  if(controls['delete-column'])controls['delete-column'].disabled=!inTable||pureRow;
+  if(controls.copy)controls.copy.disabled=!copyable;
+  if(controls.cut)controls.cut.disabled=!copyable;
+  node.dataset.hasTable=inTable?'true':'false';
+ };
+ const invoke=fn=>event=>{
+  event?.preventDefault?.();statusNode.textContent='';
+  const result=fn();
+  if(result&&typeof result.then==='function')return result.then(()=>{refresh();if(node?.isConnected)node.reposition?.();return result;});
+  refresh();if(node?.isConnected)node.reposition?.();return result;
+ };
+ const actionButton=(name,label,fn,attrs={})=>{const control=button(label,invoke(fn),{onmousedown:event=>event.preventDefault(),...attrs});controls[name]=control;return control;};
+ const content=el('div',{class:'table-tools'},[
+  actionButton('insert','Insert table',()=>{closeTableDialog(false);insertTable();editor?.view.focus();return true;},{class:'table-insert'}),
+  tableToolGroup('Select',[
+   actionButton('cell','Cell',()=>tableSelection('cell')),
+   actionButton('row','Row',()=>tableSelection('row')),
+   actionButton('column','Column',()=>tableSelection('column')),
+   actionButton('table','Table',()=>selectEntireTable()),
+  ]),
+  tableToolGroup('Rows',[
+   actionButton('insert-above','Insert above',()=>insertTableRow('above')),
+   actionButton('insert-below','Insert below',()=>insertTableRow('below')),
+   actionButton('delete-row','Delete row',()=>deleteTableRow(),{class:'danger'}),
+  ]),
+  tableToolGroup('Columns',[
+   actionButton('insert-left','Insert left',()=>insertTableColumn('left')),
+   actionButton('insert-right','Insert right',()=>insertTableColumn('right')),
+   actionButton('delete-column','Delete column',()=>deleteTableColumn(),{class:'danger'}),
+  ]),
+  tableToolGroup('Clipboard',[
+   actionButton('copy','Copy',()=>writeSelectionToClipboard('copy')),
+   actionButton('cut','Cut',()=>writeSelectionToClipboard('cut')),
+   actionButton('paste','Paste',()=>pasteTableClipboard()),
+  ]),
  ]);
- dropdown('Table',[content],[],trigger);
+ const deleteButton=button('Delete entire table',invoke(()=>{const ok=deleteEntireTable();if(ok){node?.close(false);editor?.view.focus();}else setTableDialogStatus('The table could not be deleted.');return ok;}),{class:'danger',onmousedown:event=>event.preventDefault(),'data-table-delete':''});
+ controls['delete-table']=deleteButton;
+ const anchor=tableTrigger&&!tableTrigger.hidden?tableTrigger:trigger;
+ node=dropdown('Table',[content,statusNode],[deleteButton],anchor);
+ node.dataset.tableDialog='true';node.trigger=trigger;
+ if(trigger){trigger.setAttribute('aria-expanded','true');trigger.setAttribute('aria-controls',node.id||(node.id='table-dialog'));}
+ const originalClose=node.close;
+ node.close=(focus=true)=>{editor?.off('transaction',refresh);originalClose(false);if(focus)editor?.view.focus();syncTableTrigger();};
+ editor.on('transaction',refresh);refresh();
+ if(!node.contains(document.activeElement)){const first=[...node.querySelectorAll('button')].find(control=>!control.disabled);first?.focus();}
+ return node;
 }
 function tableControl(){
- const trigger=button('Table ▾',()=>openTableMenu(trigger),{'aria-label':'Table actions','aria-haspopup':'dialog',title:'Insert or edit table',onmousedown:event=>event.preventDefault(),'data-table-actions':''});
+ const trigger=button('Table ▾',()=>openTableDialog(trigger),{'aria-label':'Table actions','aria-haspopup':'dialog',title:'Insert or edit table',onmousedown:event=>event.preventDefault(),'data-table-actions':''});
  return trigger;
 }
 function renderToolbar(){
@@ -750,7 +960,7 @@ async function openTemplate(template,reset=false,record=null,preset=null){
  editor=new Editor({element:mount,
   extensions:[StarterKit.configure({document:false,blockquote:false,code:false,codeBlock:false,horizontalRule:false,strike:false,link:false,trailingNode:false}),
    SessionData.extend({name:'doc',atom:false,selectable:false,content:'sessionData block+',topNode:true,addAttributes(){return {};},renderHTML(){return ['div',{},0];}}),
-   SessionData,TemplateText,LocalizedSuffix,Field,Phrase,ClinicalSection,ClinicalGroup,MedicationRow,BodyText,PageBreak,Picture,InsertionPoint,TextStyle,FontSize,TextAlign.configure({types:['heading','paragraph']}),TableKit.configure({table:{resizable:true}}),LayoutAttributes,FieldBehaviour.extend({priority:1000}),FormattingMarks,Pagination.configure({onLayout:renderPages,continuous:()=>continuous})],
+   SessionData,TemplateText,LocalizedSuffix,Field,Phrase,ClinicalSection,ClinicalGroup,MedicationRow,BodyText,PageBreak,Picture,InsertionPoint,TextStyle,FontSize,TextAlign.configure({types:['heading','paragraph']}),TableKit.configure({table:{resizable:true}}),TableNavigation,LayoutAttributes,FieldBehaviour.extend({priority:1000}),FormattingMarks,Pagination.configure({onLayout:renderPages,continuous:()=>continuous})],
   content:templateContent(template),
   editorProps:{attributes:{role:'textbox','aria-label':tr('เนื้อหาเอกสารที่แก้ไขได้','Editable document body'),'aria-multiline':'true',lang:language,spellcheck:'false'}},
   onCreate:({editor:e})=>{updateSession(e,s=>s,{addToHistory:false,force:true});baseline=e.state.doc;patientMemory.capture(sessionOf(e.state.doc));patientMemory.remember(e.state,baseline);dirty=false;syncSectionControls();loadTemplates();},
@@ -758,7 +968,7 @@ async function openTemplate(template,reset=false,record=null,preset=null){
   onSelectionUpdate:()=>{if(editor){const menu=document.querySelector('.editor-dropdown');if(menu?.dataset.occurrence&&menu.dataset.occurrence!==activeField(editor)?.node.attrs.occurrence)menu.close(false);if(editor.state.selection.node?.type.name==='picture'&&!document.querySelector('.editor-dropdown'))pictureTools(editor.state.selection.node,editor.state.selection.from);positionSectionControls();}},
   onTransaction:()=>{if(editor)syncFormatting();},
  });
- window.clinical.editor=editor;renderToolbar();renderPages({pages:1,stable:true});syncSectionControls();bindSectionControls();bindInsertControl();
+ window.clinical.editor=editor;renderToolbar();renderPages({pages:1,stable:true});syncSectionControls();bindSectionControls();bindInsertControl();initTableTrigger();
  const startup=initialFocus;initialFocus=false;
  const hn=startup&&patientLookupEnabled&&!templateMode?document.querySelector('.patient-lookup input[aria-label="Patient HN"]'):null;
  if(hn&&!hn.disabled&&!document.querySelector('dialog[open]'))hn.focus({preventScroll:true});else focusInitialField(editor);
@@ -878,6 +1088,7 @@ function syncSectionControls(){
  positionSectionControls();
 }
 function positionSectionControls(){
+ syncTableTrigger();
  if(!sectionControlHost||!editor)return;
  for(const trigger of sectionControlHost.children){
   const pos=Number(trigger.dataset.anchorPos),dom=editor.view.nodeDOM(pos);
@@ -1103,11 +1314,11 @@ function insertTable(pos=afterCurrentParagraph()){
  editor.chain().setTextSelection(pos).insertTable({rows:3,cols:3,withHeaderRow:true}).focus().run();
 }
 function shortcutHelp(){
- const shortcuts=[['/','Open Insert in an empty paragraph or on a focused insertion point'],['↑ / ↓','Browse field choices and insert options'],['Enter','Apply a choice or insert the highlighted option'],['Space','Select multiple clinical blocks after browsing with arrows'],['Alt+↓','Search choices for the selected field'],['Tab','Next field or insertion point; apply selected options and continue'],['Shift+Tab','Previous field or insertion point'],['Ctrl/Cmd+Z',ui('undo')],['Ctrl/Cmd+Shift+Z / Ctrl+Y',ui('redo')],['Ctrl/Cmd+Shift+V','Paste as plain text'],['Ctrl/Cmd+B / I / U','Bold / Italic / Underline'],['Ctrl/Cmd+P',ui('print')],['Escape','Close a menu and return to your editing position']];
+ const shortcuts=[['/','Open Insert in an empty paragraph or on a focused insertion point'],['↑ / ↓','Browse field choices and insert options'],['Enter','Apply a choice or insert the highlighted option'],['Space','Select multiple clinical blocks after browsing with arrows'],['Alt+↓','Search choices for the selected field'],['Tab','Next field or insertion point; inside a table, next existing cell or exit after the last cell'],['Shift+Tab','Previous field or insertion point; inside a table, previous cell or exit before the first cell'],['Ctrl/Cmd+Z',ui('undo')],['Ctrl/Cmd+Shift+Z / Ctrl+Y',ui('redo')],['Ctrl/Cmd+Shift+V','Paste as plain text'],['Ctrl/Cmd+B / I / U','Bold / Italic / Underline'],['Ctrl/Cmd+P',ui('print')],['Escape','Close a menu and return to your editing position']];
  const guide=[
   'Formatting: Use ¶ to show non-printing marks without changing the document or PDF. Use Formatting → Clear Formatting, Reset Paragraph or Remove List Formatting to recover ordinary text.',
   'Clinical modules & prose: Add ordinary paragraphs before, between or inside clinical sections. Field actions (⋯) manage related values, omission, removal, conversion, clearing and recalculation. Convert to text keeps wording while detaching automatic field updates.',
-  'Views & tables: Switch between Page Layout and Continuous View at any time without losing history. Use Table to insert or edit rows and columns. Inserted Laboratory or Medication History tables are ordinary editable tables and are not rewritten by Refresh.',
+  'Views & tables: Switch between Page Layout and Continuous View at any time without losing history. Tab and Shift+Tab move between existing cells and exit the table at its edges without adding rows; use the contextual Table button or toolbar Table control to select cells, rows, columns or the whole table, insert or delete rows and columns, copy/cut/paste, or delete the table. Inserted Laboratory or Medication History tables are ordinary editable tables and are not rewritten by Refresh.',
   'Templates: Templates → Edit Template opens patient-free Template Mode stored only in this browser’s IndexedDB. Export JSON before changing origin, port, HTTP/HTTPS or browser profile.',
   'Patient lookup & PDF: Fetch/Refresh require explicit identity confirmation and ask before replacing edited values. PatientData detects recognised salutation prefixes and automatically populates matching laboratory fields. The Laboratory and Medication History dialogs support multi-select Insert table (N) at the current position; medication history never fills prescribed medication fields or infers doses. PDF Preview shows the exact downloadable A4 PDF.',
  ];

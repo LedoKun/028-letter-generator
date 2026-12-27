@@ -153,6 +153,7 @@ function continuationHeaderDom(view,headerPos) {
  for(const node of clone.querySelectorAll('.clinical-field')){
   node.className='';for(const attr of ['data-status','data-required','data-empty'])node.removeAttribute(attr);
  }
+ clone.querySelectorAll('.selectedCell').forEach(node=>node.classList.remove('selectedCell'));
  clone.className='table-continuation-header';clone.setAttribute('contenteditable','false');clone.setAttribute('aria-hidden','true');
  return clone;
 }

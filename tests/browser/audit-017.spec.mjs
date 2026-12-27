@@ -421,8 +421,8 @@ test('Select entire table works across pages, deletes completely with keyboard o
   await page.locator('.tiptap table tbody > tr:not(.table-continuation-header)').nth(hiddenRow).locator('td').first().click();
   await page.getByRole('button', { name: 'Table actions' }).click();
   const menu = page.getByRole('region', { name: 'Table', exact: true });
-  await expect(menu.getByRole('button', { name: 'Select entire table', exact: true })).toBeEnabled();
-  await menu.getByRole('button', { name: 'Select entire table', exact: true }).click();
+  await expect(menu.getByRole('button', { name: 'Table', exact: true })).toBeEnabled();
+  await menu.getByRole('button', { name: 'Table', exact: true }).click();
   const selection = await page.evaluate(() => {
     const selection = clinical.editor.state.selection;
     return { ranges: selection.ranges?.length, anchorCell: Boolean(selection.$anchorCell), rowSelection: selection.isRowSelection?.(), colSelection: selection.isColSelection?.(), focus: clinical.editor.view.hasFocus() };
@@ -472,16 +472,16 @@ test('Select entire table works across pages, deletes completely with keyboard o
   await single.locator('td').first().click();
   for (let index = 0; index < 2; index++) {
     await page.getByRole('button', { name: 'Table actions' }).click();
-    await page.getByRole('region', { name: 'Table', exact: true }).getByRole('button', { name: 'Remove row', exact: true }).click();
+    await page.getByRole('region', { name: 'Table', exact: true }).getByRole('button', { name: 'Delete row', exact: true }).click();
   }
   for (let index = 0; index < 2; index++) {
     await page.getByRole('button', { name: 'Table actions' }).click();
-    await page.getByRole('region', { name: 'Table', exact: true }).getByRole('button', { name: 'Remove column', exact: true }).click();
+    await page.getByRole('region', { name: 'Table', exact: true }).getByRole('button', { name: 'Delete column', exact: true }).click();
   }
   await expect(single.locator('th, td')).toHaveCount(1);
   await single.locator('th, td').first().click();
   await page.getByRole('button', { name: 'Table actions' }).click();
-  await page.getByRole('region', { name: 'Table', exact: true }).getByRole('button', { name: 'Select entire table', exact: true }).click();
+  await page.getByRole('region', { name: 'Table', exact: true }).getByRole('button', { name: 'Table', exact: true }).click();
   expect(await page.evaluate(() => ({ ranges: clinical.editor.state.selection.ranges?.length, anchorCell: Boolean(clinical.editor.state.selection.$anchorCell) }))).toEqual({ ranges: 1, anchorCell: true });
   await page.getByRole('button', { name: 'Table actions' }).click();
   await page.getByRole('region', { name: 'Table', exact: true }).getByRole('button', { name: 'Delete entire table', exact: true }).click();
