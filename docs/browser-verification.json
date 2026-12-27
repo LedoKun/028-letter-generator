@@ -5,7 +5,7 @@
     "firefox"
   ],
   "stats": {
-    "expected": 583,
+    "expected": 603,
     "skipped": 5,
     "unexpected": 0,
     "flaky": 0
@@ -37,9 +37,9 @@
       "reason": "Native gesture injection uses Chromium CDP"
     }
   ],
-  "casesPerProject": 294,
+  "casesPerProject": 304,
   "source": "test-results/browser-results.json",
-  "revision": "Audit 014: authoritative laboratory API, contextual section actions, toolbar refinement, transient notifications, wide reference windows and complete table deletion",
+  "revision": "Audit 016: restored Audit 014 visual typography baseline while preserving Audit 015 template, laboratory and reference-table workflows",
   "finalLogoChecks": {
     "command": "npm run test:browser -- tests/browser/completion-controls.spec.mjs tests/browser/editor.spec.mjs --grep 'blank line after the title|cached production application'",
     "stats": {
@@ -122,5 +122,15 @@
     "Native copy/paste into an external text box in both languages and browsers; hidden values and internal placeholders omitted",
     "Diagnosis/finding-only Clinical information group; HIV details, treatment and administrative groups separate",
     "Current TB laboratory/treatment details, positive serum CrAg test date, suspected CMVR examination date and fundus findings"
-  ]
+  ],
+  "audit016VisualChecks": {
+    "command": "npm run test:browser",
+    "stats": {
+      "expected": 603,
+      "skipped": 5,
+      "unexpected": 0,
+      "flaky": 0
+    },
+    "coverage": "Full Chromium/Firefox regression after restoring Audit 014 toolbar typography, scoping dropdown styling and restoring reference-window heading typography; 304 cases per project with 5 expected Chromium-only skips."
+  }
 }

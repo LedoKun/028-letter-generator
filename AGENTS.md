@@ -30,3 +30,7 @@ Take the first option that fully works:
 Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs, anything the user asked for.
 
 (Yes, this file also applies to agents working on the ponytail repo itself. Especially to them.)
+
+## Project visual baseline
+
+Preserve the previously accepted Audit 014 UI typography and layout. Main-toolbar controls inherit the 15 px base interface typography, and the letter-language selector must match the document-type selector and surrounding controls; the formatting row keeps its existing 13 px typography; toolbar controls stay 36 px high and may wrap on narrower screens. Do not introduce global toolbar font-size overrides. Verify computed styles against the Audit 014 baseline before changing CSS, and keep dropdown/menu styles scoped so unrelated panels are not restyled.
