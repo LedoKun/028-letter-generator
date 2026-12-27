@@ -90,7 +90,26 @@ Responses use `Cache-Control: no-store`. All examples are synthetic.
     ],
     "review_required": [
       {"field": "alt", "label": "ALT", "message": "Multiple ALT results share the latest date.", "ids": ["lab-alt-1", "lab-alt-2"]}
-    ]
+    ],
+    "cumulative": {
+      "dates": ["2025-10-07", "2025-01-10"],
+      "rows": [
+        {
+          "id": "cd4_absolute",
+          "label": "CD4",
+          "unit": "cells/mm3",
+          "reference": "500–1500",
+          "group": "Immunology",
+          "group_order": 0,
+          "report_order": 1,
+          "review": false,
+          "observations": [
+            {"id": "lab-0123456789abcdef", "date": "2025-10-07", "value": "425"},
+            {"id": "lab-89abcdef01234567", "date": "2025-01-10", "value": "320"}
+          ]
+        }
+      ]
+    }
   },
   "medications": {
     "status": "complete",
@@ -128,10 +147,16 @@ The editor populates matching structured clinical fields automatically after con
 | 401 | Missing or invalid bearer token |
 | 403 | Access refused |
 | 404 | Patient not found |
-| 409 | Patient identity is ambiguous or conflicts |
+| 409 | Patient identity is ambiguous or conflicts, or cached printout snapshot unavailable/changed |
 | 429 | Retrieval capacity reached |
 | 502 | Upstream retrieval failed |
 | 503 | Integration disabled or temporarily unavailable |
 | 504 | Retrieval timed out |
 
 Use a non-sensitive body such as `{"schema_version":1,"error":{"code":"PATIENT_NOT_FOUND","message":"No matching patient was found."}}`. The browser displays its own bounded messages and never shows raw provider errors, HNs or names in transient notifications. The same-origin status endpoint `GET /api/v1/patient-data-status` returns `{"enabled":true}` when the proxy is configured for lookup.
+
+## Authoritative cumulative laboratory data and printout endpoint
+
+`laboratory.cumulative` is an additive schema-version-1 field derived by PatientData from the same processed observations as `results`/`selected`; older clients that ignore it remain compatible, and when laboratory was not requested it is returned as `{"dates":[],"rows":[]}`. `dates` contains distinct specimen dates in newest-first order. Each row groups observations by canonical investigation identity (`canonical_id`, or a stable `test:<normalised name>` for unrecognised investigations), unit key and reference range, preserving PatientData's authoritative label, unit, original reference range, report group and group/report/item ordering. Row `id` is the canonical investigation identity; multiple rows with the same `id` are intentional when unit or reference range differs, so an observation-specific range is never attached to unrelated observations. `observations` carry the stable opaque observation `id`, ISO date and authoritative display value (documented titer reference when present, otherwise the original result string). Missing observations are absent and are rendered neutrally by the client; identical duplicates are reconciled before this table and conflicting same-date values are preserved for clinician review (`review: true` on rows containing review observations). The letter generator does no laboratory recognition, grouping or interpretation of its own.
+
+`POST /api/v1/letter-printout` accepts JSON `{"hn":"1234/65-28","retrieved_at":"<exact cached retrieved_at>"}` and requires the same `Authorization: Bearer <LETTER_API_TOKEN>` (absent/wrong token: `401 UNAUTHORIZED`; blank/malformed configured token: `503 INTEGRATION_DISABLED`). It is strictly cache-only: it never contacts the HIS and never starts a retrieval. A missing, expired or identity-invalid cached snapshot returns `409 SNAPSHOT_UNAVAILABLE` with a message to refresh patient data; a snapshot whose `retrieved_at` no longer matches returns `409 SNAPSHOT_CHANGED` so a stale or different session cannot print another snapshot. Success returns HTTP 200 `Cache-Control: no-store` with schema version 1, the exact `hn`/`retrieved_at`, `cached: true`, `identity_verified`, patient identity fields, original laboratories (without raw memos/comments/notes), visit medications and section readiness states shaped for PatientData's existing `static/print.js` print definition; `complete` reflects whether all sections were complete. The browser receives no API token and no patient identifiers are placed in URLs. The endpoint is additive for coordinated releases: the letter generator calls it only when configured through the same trusted HTTPS proxy, and older PatientData revisions without it return a clear unavailable message without affecting the letter.
