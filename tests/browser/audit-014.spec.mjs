@@ -156,7 +156,7 @@ test('authoritative PatientData selections populate editor fields, conflicts sta
   for (const expected of ['185', '425', '<20', '0.9', 'Non-reactive', 'Creatinine', '07 Oct 2025', 'edited']) expect(extracted).toContain(expected);
   expect(extracted).not.toContain('Section actions');
   await page.getByRole('button', { name: 'Table actions' }).click();
-  await page.getByRole('region', { name: 'Table', exact: true }).getByRole('button', { name: 'Delete table', exact: true }).click();
+  await page.getByRole('region', { name: 'Table', exact: true }).getByRole('button', { name: 'Delete entire table', exact: true }).click();
   await expect(table).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(table).toContainText('Creatinine');
@@ -322,8 +322,8 @@ test('reference windows share left-aligned headers, restore focus, preserve inse
   await table.locator('td').first().click();
   await page.getByRole('button', { name: 'Table actions' }).click();
   const tableMenu = page.getByRole('region', { name: 'Table', exact: true });
-  await expect(tableMenu.getByRole('button', { name: 'Delete table', exact: true })).toBeEnabled();
-  await tableMenu.getByRole('button', { name: 'Delete table', exact: true }).click();
+  await expect(tableMenu.getByRole('button', { name: 'Delete entire table', exact: true })).toBeEnabled();
+  await tableMenu.getByRole('button', { name: 'Delete entire table', exact: true }).click();
   await expect(table).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(table).toContainText('SYNTHETIC MEDICATION');

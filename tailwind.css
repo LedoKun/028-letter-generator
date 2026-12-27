@@ -114,6 +114,7 @@
 .tiptap th, .tiptap td { position: relative; border: 1px solid #91a7b2; padding: 2pt 3pt; vertical-align: top; overflow-wrap: anywhere; }
 .tiptap th { font-weight: 700; background: #edf2f4; }
 .tiptap thead > .page-spacer, .tiptap tbody > .page-spacer { display: table-row; }
+.tiptap tr.table-continuation-header { pointer-events: none; user-select: none; }
 .tiptap .column-resize-handle { position: absolute; inset: 0 -2px 0 auto; width: 4px; background: #176879; pointer-events: none; }
 .tiptap.resize-cursor { cursor: col-resize; }
 
@@ -152,7 +153,8 @@
 .format-tools select[aria-label="Editor view"]{width:124px}
 .toolbar-brand{margin:0;display:flex;align-items:center;pointer-events:none;flex:none}
 .toolbar-brand img{width:28px;height:28px;border-radius:6px}
-.templates-trigger{white-space:nowrap}
+.templates-trigger{white-space:nowrap;max-width:190px}
+.templates-trigger .templates-trigger-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .toolbar-separator{display:inline-block;width:1px;height:24px;background:#d3dee3;margin:0 1px;flex:none;align-self:center}
 .template-selector,.document-language{height:36px;width:190px;max-width:190px}
 @media(max-width:1200px){.template-selector,.document-language{width:170px;max-width:170px}}

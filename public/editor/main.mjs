@@ -4,6 +4,7 @@ import { TextStyle, FontSize } from '@tiptap/extension-text-style';
 import TextAlign from '@tiptap/extension-text-align';
 import { TableKit } from '@tiptap/extension-table';
 import { closeHistory } from '@tiptap/pm/history';
+import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { TEMPLATE_NAMES, definition, label } from './fields.mjs';
 import { INSERT_BLOCKS, createDocument, buildBlock, medicationRow, referralPoint, sectionDefaults, availableBlocks } from './templates.mjs';
@@ -53,13 +54,9 @@ function defaultTemplateName(template, language = 'th') {
  return `Default ${language === 'th' ? 'Thai' : 'English'} ${label(TEMPLATE_NAMES[template], 'en')}`;
 }
 function templateSelector(){
- const {template,templateKey}=sessionOf(editor.state.doc);
- return el('select',{class:'template-selector','aria-label':'Document template',onchange:event=>{
-  const record=templates.find(item=>item.id===event.target.value);
-  if(record)openTemplate(record.documentType,false,record);else navigate(event.target.value);
- }},[
-  ...Object.entries(TEMPLATE_NAMES).map(([id,names])=>el('option',{value:id,selected:!templateKey&&template===id},label(names,'en'))),
-  ...templates.map(record=>el('option',{value:record.id,selected:templateKey===record.id},record.name)),
+ const {template}=sessionOf(editor.state.doc);
+ return el('select',{class:'template-selector','aria-label':'Document template',onchange:event=>navigate(event.target.value)},[
+  ...Object.entries(TEMPLATE_NAMES).map(([id,names])=>el('option',{value:id,selected:template===id},label(names,'en'))),
  ]);
 }
 function templateModeBar(){
@@ -76,17 +73,41 @@ function selectControl(name,options,fn){const select=el('select',{'aria-label':n
 function format(text,command,title){return button(text,()=>editor.chain().focus()[command]().run(),{title,onmousedown:e=>e.preventDefault(),'aria-label':title,'data-command':command,'aria-pressed':editor?.isActive(command.replace('toggle','').toLowerCase())||false});}
 function icon(paths){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');for(const [key,value]of Object.entries({viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':true,focusable:false}))svg.setAttribute(key,value);for(const d of paths){const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',d);svg.append(path);}return svg;}
 
-function tableInSelection(){return editor.isActive('table')||editor.state.selection.node?.type.name==='table';}
+function tableContext(){
+ if(!editor)return null;
+ const {state}=editor,{selection}=state;
+ if(selection.node?.type.name==='table')return {pos:selection.from,node:selection.node};
+ const $from=selection.$from;
+ for(let depth=$from.depth;depth>0;depth--)if($from.node(depth).type.name==='table')return {pos:$from.before(depth),node:$from.node(depth)};
+ return null;
+}
+function tableInSelection(){return !!tableContext();}
+function selectEntireTable(){
+ const context=tableContext();if(!context)return false;
+ const map=TableMap.get(context.node),offset=map.map;
+ if(!offset.length)return false;
+ const first=context.pos+1+offset[0],last=context.pos+1+offset[offset.length-1];
+ const selection=CellSelection.create(editor.state.doc,first,last);
+ const tr=editor.state.tr.setSelection(selection);closeHistory(tr);
+ editor.view.dispatch(tr.scrollIntoView());editor.view.focus();return true;
+}
+function deleteEntireTable(){
+ const context=tableContext();if(!context)return false;
+ editor.view.dispatch(closeHistory(editor.state.tr));
+ if(editor.can().deleteTable())return editor.chain().focus().deleteTable().run();
+ editor.view.dispatch(editor.state.tr.delete(context.pos,context.pos+context.node.nodeSize).scrollIntoView());editor.view.focus();return true;
+}
 function openTableMenu(trigger){
  const inTable=tableInSelection();
  const action=(text,fn,{disabled=false,danger=false}={})=>button(text,()=>{document.querySelector('.editor-dropdown')?.close(false);fn();},{disabled,class:danger?'danger':''});
  const content=el('div',{class:'table-menu'},[
   action('Insert table',()=>insertTable(),{disabled:inTable}),
+  action('Select entire table',selectEntireTable,{disabled:!inTable}),
   action('Add row',()=>editor.chain().focus().addRowAfter().run(),{disabled:!inTable}),
   action('Remove row',()=>editor.chain().focus().deleteRow().run(),{disabled:!inTable}),
   action('Add column',()=>editor.chain().focus().addColumnAfter().run(),{disabled:!inTable}),
   action('Remove column',()=>editor.chain().focus().deleteColumn().run(),{disabled:!inTable}),
-  action('Delete table',()=>editor.chain().focus().deleteTable().run(),{disabled:!inTable,danger:true}),
+  action('Delete entire table',deleteEntireTable,{disabled:!inTable,danger:true}),
  ]);
  dropdown('Table',[content],[],trigger);
 }
@@ -137,10 +158,12 @@ function renderToolbar(){
  host.replaceChildren(main,controls);
 }
 function templateControls(){
- const trigger=button('Templates ▾',()=>openTemplatesMenu(trigger),{class:'templates-trigger','aria-label':'Templates','aria-haspopup':'dialog',title:'Manage reusable templates','data-templates':'',onmousedown:event=>event.preventDefault()});
+ const {templateKey}=sessionOf(editor.state.doc),active=templates.find(item=>item.id===templateKey);
+ const trigger=button('',()=>openTemplatesMenu(trigger),{class:'templates-trigger','aria-label':'Templates','aria-haspopup':'dialog',title:active?active.name:'Manage reusable templates','data-templates':'',onmousedown:event=>event.preventDefault()});
+ trigger.append(el('span',{class:'templates-trigger-label'},active?active.name:'Templates'),' ▾');
  return trigger;
 }
-function openTemplatesMenu(trigger){
+function openTemplatesMenu(trigger,renameId=null){
  const {template,templateKey}=sessionOf(editor.state.doc);
  const wrap=fn=>()=>{document.querySelector('.editor-dropdown')?.close(false);fn();};
  if(templateMode){
@@ -149,6 +172,18 @@ function openTemplatesMenu(trigger){
    el('p',{class:'template-menu-hint'},'Built-in defaults stay unchanged. Saving creates an independent custom template in this browser.'),
   ];
   dropdown('Templates',content,[],trigger);
+  return;
+ }
+ const renameRecord=renameId?templates.find(record=>record.id===renameId):null;
+ if(renameId&&renameRecord){
+  const input=el('input',{value:renameRecord.name,maxlength:100});
+  const rename=()=>renameTemplate(renameRecord,input.value);
+  input.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();event.stopPropagation();rename();}});
+  dropdown('Templates',[
+   el('p',{class:'template-context'},`${label(TEMPLATE_NAMES[renameRecord.documentType],'en')} · ${renameRecord.language==='th'?'Thai':'English'}`),
+   el('label',{class:'template-name-field'},['Template name',input]),
+   el('p',{class:'template-menu-hint'},'Renaming keeps the document type, language and content.'),
+  ],[button('Rename',rename,{class:'primary'})],trigger);
   return;
  }
  const list=el('div',{class:'template-menu'});
@@ -174,6 +209,7 @@ function openTemplatesMenu(trigger){
    ]);
    if(active)item.append(el('div',{class:'template-actions'},[
     button('Edit Template',wrap(()=>editTemplate(record,record.documentType))),
+    button('Rename Template',()=>{document.querySelector('.editor-dropdown')?.close(false);openTemplatesMenu(trigger,record.id);}),
     button('Export Template',wrap(()=>exportTemplate(record))),
     button('Delete Template',wrap(()=>removeTemplate(record)),{class:'danger'}),
    ]));
@@ -325,10 +361,23 @@ function importTemplate(){
    const record=await validateTemplate(JSON.parse(await file.text()),editor.schema,createDocument('referral').content[0]);
    await templateStorage('readwrite',store=>store.add({...record,id:newId()}));
    await loadTemplates();
-   showMessage('Template imported. Select it from Document template.');
+   showMessage('Template imported. Select it from Templates.');
   }catch{showMessage('The template could not be imported. Check the JSON file and browser storage.');}
  },{once:true});
  input.click();
+}
+async function renameTemplate(record,value){
+ const name=String(value??'').trim();
+ if(!name){showMessage('Enter a template name before saving.');return false;}
+ try{
+  const now=new Date().toISOString();
+  const updated=await validateTemplate({...record,name,createdAt:record.createdAt||now,updatedAt:now},editor.schema,createDocument(record.documentType,record.language).content[0]);
+  await templateStorage('readwrite',store=>store.put(updated));
+  document.querySelector('.editor-dropdown')?.close(false);
+  await loadTemplates();
+  showMessage('Template renamed in this browser.');
+  return true;
+ }catch{showMessage('The template could not be renamed. Check its name and browser storage.');return false;}
 }
 async function removeTemplate(record){
  if(!confirm(`Remove the reusable template “${record.name}”?`))return;
@@ -477,9 +526,10 @@ function tableInsertionPosition(pos,selection=null){
  return $pos.depth===0?Math.max(0,Math.min(pos,doc.content.size)):doc.content.size;
 }
 const TABLE_CONTENT_WIDTH = 180 * 96 / 25.4;
+const TABLE_TARGET_WIDTH = Math.floor(TABLE_CONTENT_WIDTH) - 2;
 function columnWidths(weights){
- const total=weights.reduce((sum,weight)=>sum+weight,0),target=Math.round(TABLE_CONTENT_WIDTH);
- const widths=weights.map(weight=>Math.round(TABLE_CONTENT_WIDTH*weight/total));
+ const total=weights.reduce((sum,weight)=>sum+weight,0),target=TABLE_TARGET_WIDTH;
+ const widths=weights.map(weight=>Math.round(TABLE_TARGET_WIDTH*weight/total));
  widths[widths.length-1]+=target-widths.reduce((sum,width)=>sum+width,0);
  return widths;
 }

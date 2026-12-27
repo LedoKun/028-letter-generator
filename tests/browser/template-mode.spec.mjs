@@ -59,9 +59,11 @@ test('templates are flat, patient-free, save automatically activates and transfe
   await expect(page.getByRole('status').filter({ hasText: 'Template saved in this browser.' })).toBeVisible();
   await expect(page.getByText(/^Editing template:/)).toHaveCount(0);
   await expect(page.locator('.tiptap')).toContainText('Reusable follow-up wording');
-  await expect(page.getByLabel('Document template')).toHaveValue(/./);
-  const selectorValue = await page.getByLabel('Document template').inputValue();
-  expect(selectorValue).not.toMatch(/^(referral|medical|medication|freeform)$/);
+  const select = page.getByLabel('Document template');
+  await expect(select.locator('option')).toHaveCount(4);
+  await expect(select).toHaveValue('freeform');
+  await expect(select.locator('option', { hasText: 'Follow-up template' })).toHaveCount(0);
+  await expect(page.locator('[data-templates]')).toContainText('Follow-up template');
   const stored = await storedTemplates(page);
   expect(stored).toHaveLength(1);
   expect(stored[0]).toMatchObject({ name: 'Follow-up template', documentType: 'freeform', language: 'en' });
@@ -69,9 +71,11 @@ test('templates are flat, patient-free, save automatically activates and transfe
   expect(JSON.stringify(stored[0])).not.toMatch(/SYNTHETIC/);
 
   await page.reload();
-  const select = page.getByLabel('Document template');
-  await expect(select.locator('option', { hasText: 'Follow-up template' })).toBeAttached();
-  await select.selectOption({ label: 'Follow-up template' });
+  const reloadedSelect = page.getByLabel('Document template');
+  await expect(reloadedSelect.locator('option')).toHaveCount(4);
+  await expect(reloadedSelect.locator('option', { hasText: 'Follow-up template' })).toHaveCount(0);
+  const reloadMenu = await templatesMenu(page);
+  await reloadMenu.getByRole('button', { name: 'Follow-up template', exact: true }).click();
   await expect(page.locator('.tiptap')).toContainText('Reusable follow-up wording');
   await expect(page.locator('.tiptap')).not.toContainText('SYNTHETIC');
   const activeMenu = await templatesMenu(page);
@@ -91,8 +95,10 @@ test('templates are flat, patient-free, save automatically activates and transfe
     await importPage.getByRole('button', { name: 'Import Template', exact: true }).click();
     await (await picker).setFiles({ name: 'template.json', mimeType: 'application/json', buffer: exported });
     const imported = importPage.getByLabel('Document template');
-    await expect(imported.locator('option', { hasText: 'Follow-up template' })).toBeAttached();
-    await imported.selectOption({ label: 'Follow-up template' });
+    await expect(imported.locator('option')).toHaveCount(4);
+    await expect(imported.locator('option', { hasText: 'Follow-up template' })).toHaveCount(0);
+    await importPage.getByRole('button', { name: 'Templates', exact: true }).click();
+    await importPage.locator('.editor-dropdown').getByRole('button', { name: 'Follow-up template', exact: true }).click();
     await expect(importPage.locator('.tiptap')).toContainText('Reusable follow-up wording');
   } finally {
     await second.close();
@@ -179,8 +185,8 @@ test('built-in working copies create independent custom templates, delete indepe
   expect(new Set(stored.map(record => record.id)).size).toBe(2);
   for (const record of stored) expect(record.documentType).toBe('freeform');
 
-  const select = page.getByLabel('Document template');
-  await select.selectOption({ label: 'Template One' });
+  const selectOneMenu = await templatesMenu(page);
+  await selectOneMenu.getByRole('button', { name: 'Template One', exact: true }).click();
   await expect(page.locator('.tiptap')).toContainText('One wording');
   await expect(page.locator('.tiptap')).not.toContainText('Two wording');
   const deleteMenu = await templatesMenu(page);
@@ -188,7 +194,8 @@ test('built-in working copies create independent custom templates, delete indepe
   await deleteMenu.getByRole('button', { name: 'Delete Template', exact: true }).click();
   await expect(page.locator('.editor-dropdown')).toHaveCount(0);
   await expect.poll(async () => (await storedTemplates(page)).length).toBe(1);
-  await select.selectOption({ label: 'Template Two' });
+  const selectTwoMenu = await templatesMenu(page);
+  await selectTwoMenu.getByRole('button', { name: 'Template Two', exact: true }).click();
   await expect(page.locator('.tiptap')).toContainText('Two wording');
 });
 
@@ -225,12 +232,17 @@ test('legacy template records migrate idempotently while preserving content and 
   expect(again.map(record => record.id).sort()).toEqual(stored.map(record => record.id).sort());
 
   const select = page.getByLabel('Document template');
-  await select.selectOption({ label: 'Legacy Custom One' });
+  await expect(select.locator('option')).toHaveCount(4);
+  for (const name of ['Legacy Custom One', 'Legacy Custom Two', 'Local modified builtin']) await expect(select.locator('option', { hasText: name })).toHaveCount(0);
+  const legacyMenu = await templatesMenu(page);
+  await legacyMenu.getByRole('button', { name: 'Legacy Custom One', exact: true }).click();
   await expect(page.locator('.tiptap')).toContainText('LEGACY CUSTOM ONE');
-  await select.selectOption({ label: 'Legacy Custom Two' });
+  const legacyMenuTwo = await templatesMenu(page);
+  await legacyMenuTwo.getByRole('button', { name: 'Legacy Custom Two', exact: true }).click();
   await expect(page.locator('.tiptap')).toContainText('LEGACY CUSTOM TWO');
   await expect(page.locator('.tiptap')).not.toContainText('LEGACY CUSTOM ONE');
-  await select.selectOption({ label: 'Local modified builtin' });
+  const legacyMenuBuiltin = await templatesMenu(page);
+  await legacyMenuBuiltin.getByRole('button', { name: 'Local modified builtin', exact: true }).click();
   await expect(page.locator('.tiptap')).toContainText('LEGACY BUILTIN CONTENT');
 });
 

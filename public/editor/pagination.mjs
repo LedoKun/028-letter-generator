@@ -56,6 +56,19 @@ function annotate(records,view) {
  }
  return records;
 }
+function tableHeaderFor(view,doc,pos,rowHeight,scale) {
+ const $pos=doc.resolve(pos);
+ let tableDepth=0;
+ for(let depth=$pos.depth;depth>0;depth--)if($pos.node(depth).type.name==='table'){tableDepth=depth;break;}
+ if(!tableDepth)return null;
+ const table=$pos.node(tableDepth),tablePos=$pos.before(tableDepth),header=table.firstChild;
+ const headerPos=tablePos+1;
+ if(!header||header.type.name!=='tableRow'||!header.childCount||pos===headerPos)return null;
+ for(let index=0;index<header.childCount;index++)if(header.child(index).type.name!=='tableHeader')return null;
+ const rect=view.nodeDOM(headerPos)?.getBoundingClientRect(),height=rect?rect.height/scale:0;
+ if(!height||rowHeight+height>BODY+0.5)return null;
+ return {pos:headerPos,height};
+}
 function lines(view) {
  const origin=view.dom.getBoundingClientRect().top,scale=Number(view.dom.closest('.document-surface')?.dataset.zoom)||1,records=[];
  view.state.doc.descendants((node,pos)=>{
@@ -66,7 +79,12 @@ function lines(view) {
   if(node.type.name==='picture'){const r=view.nodeDOM(pos).getBoundingClientRect();records.push({pos,top:(r.top-origin)/scale,bottom:(r.bottom-origin)/scale});return false;}
   if(node.type.name==='tableRow'){
    const r=view.nodeDOM(pos)?.getBoundingClientRect();
-   if(r&&r.height/scale<=PAGE.height-PAGE.top-PAGE.bottom){records.push({pos,top:(r.top-origin)/scale,bottom:(r.bottom-origin)/scale});return false;}
+   if(r&&r.height/scale<=PAGE.height-PAGE.top-PAGE.bottom){
+    const rowHeight=r.height/scale,record={pos,top:(r.top-origin)/scale,bottom:(r.bottom-origin)/scale};
+    const tableHeader=tableHeaderFor(view,view.state.doc,pos,rowHeight,scale);
+    if(tableHeader)record.tableHeader=tableHeader;
+    records.push(record);return false;
+   }
   }
   if(!node.isTextblock)return;
   const dom=view.nodeDOM(pos);if(!dom?.getClientRects().length)return false;
@@ -124,10 +142,34 @@ function samePage(records) {
  const page=Math.floor(records[0].top/(PAGE.height+PAGE.gap));
  return records.every(record=>Math.floor(record.top/(PAGE.height+PAGE.gap))===page);
 }
-function decorations(doc,breaks) {
- return DecorationSet.create(doc,[...breaks].map(([pos,height])=>Decoration.widget(pos,()=>{
-  const dom=document.createElement('span');dom.className='page-spacer';dom.contentEditable='false';dom.setAttribute('aria-hidden','true');dom.style.height=`${height}px`;return dom;
- },{side:-1,key:`${pos}:${height}`})));
+function continuationHeaderDom(view,headerPos) {
+ const source=view.nodeDOM(headerPos);if(!source||source.nodeType!==1)return null;
+ const clone=source.cloneNode(true);
+ clone.querySelectorAll('button,.field-tools,.field-remove,.inline-choice').forEach(node=>node.remove());
+ clone.querySelectorAll('[contenteditable]').forEach(node=>node.removeAttribute('contenteditable'));
+ for(const node of clone.querySelectorAll('[id],[role],[tabindex],[aria-label],[aria-describedby],[aria-controls],[aria-expanded],[data-field-id],[data-occurrence],[data-insertion-point],[data-section-id],[data-medication-row]')){
+  for(const attr of ['id','role','tabindex','aria-label','aria-describedby','aria-controls','aria-expanded','data-field-id','data-occurrence','data-insertion-point','data-section-id','data-medication-row'])node.removeAttribute(attr);
+ }
+ for(const node of clone.querySelectorAll('.clinical-field')){
+  node.className='';for(const attr of ['data-status','data-required','data-empty'])node.removeAttribute(attr);
+ }
+ clone.className='table-continuation-header';clone.setAttribute('contenteditable','false');clone.setAttribute('aria-hidden','true');
+ return clone;
+}
+function decorations(view,breaks,headers=new Map()) {
+ const widgets=[];
+ for(const [pos,height] of breaks){
+  widgets.push(Decoration.widget(pos,()=>{
+   const dom=document.createElement('span');dom.className='page-spacer';dom.contentEditable='false';dom.setAttribute('aria-hidden','true');dom.style.height=`${height}px`;return dom;
+  },{side:-1,key:`${pos}:${height}`}));
+  const header=headers.get(pos);
+  if(header)widgets.push(Decoration.widget(pos,()=>{
+   const dom=continuationHeaderDom(view,header.pos);
+   if(dom)return dom;
+   const fallback=document.createElement('span');fallback.className='page-spacer';fallback.contentEditable='false';fallback.setAttribute('aria-hidden','true');fallback.style.height=`${header.height}px`;return fallback;
+  },{side:-1,key:`${pos}:${height}:header`}));
+ }
+ return DecorationSet.create(view.state.doc,widgets);
 }
 export const Pagination=Extension.create({
  name:'clinicalPagination',addOptions(){return {onLayout:()=>{},continuous:()=>false};},
@@ -136,57 +178,56 @@ export const Pagination=Extension.create({
   state:{init:()=>DecorationSet.empty,apply:(tr,value)=>tr.getMeta(key)??value.map(tr.mapping,tr.doc)},
   props:{decorations:state=>key.getState(state)},
   view(view){let frame=0,dead=false;
-   const apply=(breaks)=>view.dispatch(view.state.tr.setMeta(key,decorations(view.state.doc,breaks)).setMeta('addToHistory',false));
+   const apply=(breaks,headers=new Map())=>view.dispatch(view.state.tr.setMeta(key,decorations(view,breaks,headers)).setMeta('addToHistory',false));
    const paginate=()=>{
     if(dead)return;if(view.composing){frame=requestAnimationFrame(paginate);return;}
-    apply(new Map());
+    apply(new Map(),new Map());
     if(continuous()){onLayout({pages:1,stable:true});return;}
-    const breaks=new Map();let offset=0,page=0;
+    const breaks=new Map(),headers=new Map();let offset=0,page=0;
+    const addBreak=(line,target)=>{
+     const top=line.top+offset,height=Math.max(0,target-top);
+     breaks.set(line.pos,(breaks.get(line.pos)||0)+height);
+     const extra=line.tableHeader?.height||0;
+     if(extra)headers.set(line.pos,line.tableHeader);
+     offset+=height+extra;
+    };
     for(const line of lines(view)) {
      const top=line.top+offset,bottom=(line.bottom??line.top)+offset,end=page*(PAGE.height+PAGE.gap)+PAGE.height-PAGE.bottom;
-     if(line.manual||bottom>end+0.5){
-      page++;
-      const height=Math.max(0,page*(PAGE.height+PAGE.gap)+PAGE.top-top);
-      breaks.set(line.pos,(breaks.get(line.pos)||0)+height);offset+=height;
-      continue;
-     }
-     if(line.moduleFirst&&shortModuleMove(line.module,top,end)){
-      page++;
-      const height=Math.max(0,page*(PAGE.height+PAGE.gap)+PAGE.top-top);
-      breaks.set(line.pos,(breaks.get(line.pos)||0)+height);offset+=height;
-      continue;
-     }
-     if(line.headingFirst&&headingMove(line.module,top,end)){
-      page++;
-      const height=Math.max(0,page*(PAGE.height+PAGE.gap)+PAGE.top-top);
-      breaks.set(line.pos,(breaks.get(line.pos)||0)+height);offset+=height;
-     }
+     if(line.manual||bottom>end+0.5){page++;addBreak(line,page*(PAGE.height+PAGE.gap)+PAGE.top);continue;}
+     if(line.moduleFirst&&shortModuleMove(line.module,top,end)){page++;addBreak(line,page*(PAGE.height+PAGE.gap)+PAGE.top);continue;}
+     if(line.headingFirst&&headingMove(line.module,top,end)){page++;addBreak(line,page*(PAGE.height+PAGE.gap)+PAGE.top);}
     }
-    apply(breaks);
+    apply(breaks,headers);
     let attempts=0;
     const refine=()=>{
      if(dead)return;
      if(view.composing){frame=requestAnimationFrame(refine);return;}
      let changed=false,lastBottom=PAGE.top;
+     const adjustBreak=(line,target)=>{
+      const hasHeader=headers.has(line.pos),headerHeight=hasHeader?(line.tableHeader?.height||0):0;
+      const anchor=line.top-headerHeight,delta=target-anchor;
+      if(delta<=0)return false;
+      breaks.set(line.pos,(breaks.get(line.pos)||0)+delta);
+      if(line.tableHeader&&!hasHeader)headers.set(line.pos,line.tableHeader);
+      return true;
+     };
      for(const line of lines(view)) {
       if(line.manual){lastBottom=Math.max(lastBottom,line.top);continue;}lastBottom=Math.max(lastBottom,line.bottom);
       const page=Math.floor(line.top/(PAGE.height+PAGE.gap));
       const start=page*(PAGE.height+PAGE.gap)+PAGE.top,end=page*(PAGE.height+PAGE.gap)+PAGE.height-PAGE.bottom;
-      if(line.moduleFirst&&line.module&&samePage(line.module.records)&&shortModuleMove(line.module,line.top,end)) {
-       const height=(page+1)*(PAGE.height+PAGE.gap)+PAGE.top-line.top;
-       if(height>0){breaks.set(line.pos,(breaks.get(line.pos)||0)+height);changed=true;break;}
+      const hasHeader=headers.has(line.pos),anchor=hasHeader?line.top-(line.tableHeader?.height||0):line.top;
+      if(line.moduleFirst&&line.module&&samePage(line.module.records)&&shortModuleMove(line.module,anchor,end)) {
+       if(adjustBreak(line,(page+1)*(PAGE.height+PAGE.gap)+PAGE.top)){changed=true;break;}
       }
-      if(line.headingFirst&&line.module&&samePage([line.module.headingFirst,line.module.detailFirst])&&headingMove(line.module,line.top,end)) {
-       const height=(page+1)*(PAGE.height+PAGE.gap)+PAGE.top-line.top;
-       if(height>0){breaks.set(line.pos,(breaks.get(line.pos)||0)+height);changed=true;break;}
+      if(line.headingFirst&&line.module&&samePage([line.module.headingFirst,line.module.detailFirst])&&headingMove(line.module,anchor,end)) {
+       if(adjustBreak(line,(page+1)*(PAGE.height+PAGE.gap)+PAGE.top)){changed=true;break;}
       }
-      if(line.top<start-0.5||line.bottom>end+0.5) {
-       const target=line.top<start-0.5?start:(page+1)*(PAGE.height+PAGE.gap)+PAGE.top;
-       const height=target-line.top;
-       if(height>0){breaks.set(line.pos,(breaks.get(line.pos)||0)+height);changed=true;break;}
+      if(anchor<start-0.5||line.bottom>end+0.5) {
+       const target=anchor<start-0.5?start:(page+1)*(PAGE.height+PAGE.gap)+PAGE.top;
+       if(adjustBreak(line,target)){changed=true;break;}
       }
      }
-     if(changed&&attempts++<12){apply(breaks);frame=requestAnimationFrame(refine);return;}
+     if(changed&&attempts++<12){apply(breaks,headers);frame=requestAnimationFrame(refine);return;}
      const pages=Math.max(1,Math.ceil((lastBottom+PAGE.bottom)/(PAGE.height+PAGE.gap)));
      onLayout({pages,stable:!changed});
     };

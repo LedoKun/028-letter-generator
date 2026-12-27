@@ -1467,6 +1467,10 @@
 .tiptap thead > .page-spacer, .tiptap tbody > .page-spacer {
   display: table-row;
 }
+.tiptap tr.table-continuation-header {
+  pointer-events: none;
+  user-select: none;
+}
 .tiptap .column-resize-handle {
   position: absolute;
   inset: 0 -2px 0 auto;
@@ -1621,6 +1625,13 @@
   border-radius: 6px;
 }
 .templates-trigger {
+  white-space: nowrap;
+  max-width: 190px;
+}
+.templates-trigger .templates-trigger-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 .toolbar-separator {

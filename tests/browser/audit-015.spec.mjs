@@ -300,7 +300,7 @@ test('reference windows support date-group, indeterminate, global and filtered s
   expect(labTableText).toContain('0.60–1.20');
   await table.locator('td').first().click();
   await page.getByRole('button', { name: 'Table actions' }).click();
-  await page.getByRole('region', { name: 'Table', exact: true }).getByRole('button', { name: 'Delete table', exact: true }).click();
+  await page.getByRole('region', { name: 'Table', exact: true }).getByRole('button', { name: 'Delete entire table', exact: true }).click();
   await expect(table).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(page.locator('.tiptap table')).toHaveCount(1);
@@ -352,7 +352,8 @@ test('patient switching clears reference selection and long medication tables pa
   await meds.getByRole('button', { name: 'Select all dates', exact: true }).click();
   await meds.getByRole('button', { name: 'Insert table (70)', exact: true }).click();
   const table = page.locator('.tiptap table');
-  await expect(table.locator('tr')).toHaveCount(71);
+  await expect(table.locator('tr:not(.table-continuation-header)')).toHaveCount(71);
+  await expect(table.locator('tr.table-continuation-header').first()).toBeVisible();
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download PDF', exact: true }).click();
   const downloaded = await downloadPromise;

@@ -15,7 +15,7 @@ test('editable tables retain cells through keyboard navigation, layout and PDF c
   await page.goto('/free-form-letter/');
   await page.locator('.letter-body p').click();
   const menu = await tableMenu(page);
-  await expect(menu.getByRole('button', { name: 'Delete table', exact: true })).toBeDisabled();
+  await expect(menu.getByRole('button', { name: 'Delete entire table', exact: true })).toBeDisabled();
   await menu.getByRole('button', { name: 'Insert table', exact: true }).click();
   const table = page.locator('.tiptap table');
   await expect(table.locator('tr')).toHaveCount(3);
@@ -37,13 +37,13 @@ test('editable tables retain cells through keyboard navigation, layout and PDF c
   expect(pdf.size).toBeGreaterThan(10000);
   expect(pdf.table.body).toHaveLength(4);
   expect(JSON.stringify(pdf.table.body)).toContain('Second cell');
-  await tableAction(page, 'Delete table');
+  await tableAction(page, 'Delete entire table');
   await expect(table).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   await expect(table.locator('th').first()).toHaveText('หัวข้อ SYNTHETIC');
 });
 
-test('Delete table removes a one-cell table completely and Undo/Redo restore and remove it', async ({ page }) => {
+test('Delete entire table removes a one-cell table completely and Undo/Redo restore and remove it', async ({ page }) => {
   await page.goto('/free-form-letter/');
   await page.locator('.letter-body p').click();
   await tableAction(page, 'Insert table');
@@ -55,7 +55,7 @@ test('Delete table removes a one-cell table completely and Undo/Redo restore and
   await expect(table.locator('tr')).toHaveCount(1);
   await expect(table.locator('th, td')).toHaveCount(1);
   await table.locator('th, td').first().click();
-  await tableAction(page, 'Delete table');
+  await tableAction(page, 'Delete entire table');
   await expect(table).toHaveCount(0);
   await expect(page.locator('.tiptap table')).toHaveCount(0);
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
