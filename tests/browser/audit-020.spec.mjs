@@ -283,12 +283,12 @@ test('toolbar icons supplement existing labels, preserve Audit 016 typography an
     height: Math.round(node.getBoundingClientRect().height), fontSize: getComputedStyle(node).fontSize,
     disabled: node.disabled, tabIndex: node.tabIndex,
   })));
-  for (const name of ['Fetch', 'Refresh', 'Labs', 'Medications', 'Cumulative labs', 'PatientData printout']) {
+  for (const name of ['Fetch', 'Refresh', 'Labs', 'Cumulative labs', 'Medications', 'Print patient summary']) {
     const button = buttons.find(item => item.label === name);
     expect(button, name).toMatchObject({ svg: 1, svgHidden: 'true', height: 36, fontSize: '15px', tabIndex: 0 });
   }
   expect(buttons.find(item => item.label === 'Fetch').disabled).toBe(false);
-  for (const name of ['Refresh', 'Labs', 'Medications', 'Cumulative labs', 'PatientData printout']) expect(buttons.find(item => item.label === name).disabled).toBe(true);
+  for (const name of ['Refresh', 'Labs', 'Cumulative labs', 'Medications', 'Print patient summary']) expect(buttons.find(item => item.label === name).disabled).toBe(true);
   await page.getByLabel('Patient HN').press('Tab');
   expect(await page.evaluate(() => {
     const { selection } = clinical.editor.state;
@@ -450,11 +450,11 @@ test('PatientData printout uses the confirmed snapshot, loading state, cancellat
   });
   await page.route('**/patient-printout/static/print.js', r => r.fulfill({ contentType: 'text/javascript', body: PRINT_MODULE }));
   await open(page, { status: false, focus: 'hn' });
-  const printout = page.getByRole('button', { name: 'PatientData printout', exact: true });
+  const printout = page.getByRole('button', { name: 'Print patient summary', exact: true });
   await expect(printout).toBeDisabled();
   await importPatient(page);
   await expect(printout).toBeEnabled();
-  await expect(printout).toHaveText('PatientData printout');
+  await expect(printout).toHaveText('Print patient summary');
   await expect(printout.locator('svg')).toHaveCount(1);
   const before = await page.evaluate(() => JSON.stringify(clinical.editor.getJSON()));
   await page.evaluate(() => { window.__letterPdfMake = window.pdfMake; });
@@ -519,7 +519,7 @@ test('PatientData printout discards stale responses when the patient session cha
   await page.route('**/patient-printout/static/print.js', r => r.fulfill({ contentType: 'text/javascript', body: PRINT_MODULE }));
   await open(page, { status: false, focus: 'hn' });
   await importPatient(page);
-  await page.getByRole('button', { name: 'PatientData printout', exact: true }).click();
+  await page.getByRole('button', { name: 'Print patient summary', exact: true }).click();
   await expect.poll(() => printoutStarted).toBe(1);
   await expect(page.locator('[data-patient-status]')).toHaveText('Preparing PatientData printout…');
   current = bravo;

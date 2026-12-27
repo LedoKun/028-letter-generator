@@ -259,14 +259,20 @@
 .cumulative-dialog .cumulative-panel{display:flex;flex-direction:column;min-height:0;min-width:0}
 .cumulative-dialog .cumulative-panel>h3{font-size:13px;margin:0 0 4px}
 .cumulative-dialog .cumulative-preview-panel{grid-column:1/-1;min-height:120px}
-.cumulative-dialog .cumulative-list{max-height:180px;overflow:auto;border:1px solid #e3eaed;border-radius:6px;padding:4px 8px}
+.cumulative-dialog .cumulative-list{max-height:180px;overflow-y:auto;scrollbar-width:auto;scrollbar-gutter:stable;scrollbar-color:auto;border:1px solid #e3eaed;border-radius:6px;padding:4px 8px}
+.cumulative-dialog .cumulative-list::-webkit-scrollbar{width:12px}
+.cumulative-dialog .cumulative-list::-webkit-scrollbar-track{background:#eef2f4;border-radius:6px}
+.cumulative-dialog .cumulative-list::-webkit-scrollbar-thumb{background:#9fb1b9;border-radius:6px;border:2px solid #eef2f4}
 .cumulative-dialog .cumulative-group{font-size:11px;font-weight:700;color:#57727e;margin:8px 0 2px;text-transform:uppercase;letter-spacing:.04em}
 .cumulative-dialog .cumulative-list .field-choice{display:flex;align-items:center;gap:8px;padding:4px;border-bottom:1px solid #edf1f3;font-size:13px}
 .cumulative-dialog .cumulative-list .field-choice small{margin-left:auto;font-size:11px;color:#65818c}
 .cumulative-dialog .cumulative-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .cumulative-dialog .cumulative-actions button{height:30px;min-height:30px;padding:0 8px;font-size:12px}
 .cumulative-dialog .cumulative-warning{margin:6px 0 0;padding:6px 10px;font-size:12px;line-height:1.35;background:#fff7e0;border:1px solid #ecd9a3;border-radius:6px;color:#5b4a11}
-.cumulative-dialog .cumulative-preview-host{min-height:120px;max-height:32vh;overflow:auto;border:1px solid #e3eaed;border-radius:6px;padding:6px;background:#fff}
+.cumulative-dialog .cumulative-preview-host{min-height:120px;max-height:32vh;overflow:auto;scrollbar-width:auto;scrollbar-gutter:stable;scrollbar-color:auto;border:1px solid #e3eaed;border-radius:6px;padding:6px;background:#fff}
+.cumulative-dialog .cumulative-preview-host::-webkit-scrollbar{width:12px;height:12px}
+.cumulative-dialog .cumulative-preview-host::-webkit-scrollbar-track{background:#eef2f4;border-radius:6px}
+.cumulative-dialog .cumulative-preview-host::-webkit-scrollbar-thumb{background:#9fb1b9;border-radius:6px;border:2px solid #eef2f4}
 .cumulative-dialog .cumulative-preview table{width:100%;border-collapse:collapse;table-layout:fixed}
 .cumulative-dialog .cumulative-preview th,.cumulative-dialog .cumulative-preview td{border:1px solid #91a7b2;padding:2pt 3pt;vertical-align:top;overflow-wrap:anywhere;font-size:8.5pt;text-align:left}
 .cumulative-dialog .cumulative-preview th{font-weight:700;background:#edf2f4}

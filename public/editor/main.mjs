@@ -651,9 +651,9 @@ function patientLookupControls(){
   button('Cancel',()=>{if(patientRequest){cancelPatientRequest();setPatientStatus('Patient lookup cancelled.');}if(printoutRequest)cancelPatientPrintout();},{'data-patient-cancel':'',hidden:!patientRequest&&!printoutRequest}),
   separator(),
   patientIconButton('Labs','labs',{onclick:()=>showPatientReference('laboratory'),disabled:!patientSnapshot,title:'Laboratory observations','data-patient-labs':''}),
-  patientIconButton('Medications','medications',{onclick:()=>showPatientReference('medications'),disabled:!patientSnapshot,title:'Medication history','data-patient-meds':''}),
   patientIconButton('Cumulative labs','cumulative',{onclick:showCumulativeLabs,disabled:!patientSnapshot,title:'Insert a cumulative laboratory table','data-patient-cumulative':''}),
-  patientIconButton('PatientData printout','printout',{onclick:requestPatientPrintout,disabled:!patientSnapshot||!!printoutRequest,title:'Open the existing PatientData printout','data-patient-printout':''}),
+  patientIconButton('Medications','medications',{onclick:()=>showPatientReference('medications'),disabled:!patientSnapshot,title:'Medication history','data-patient-meds':''}),
+  patientIconButton('Print patient summary','printout',{onclick:requestPatientPrintout,disabled:!patientSnapshot||!!printoutRequest,title:'Print patient summary from PatientData','data-patient-printout':''}),
  ]);
  return el('div',{class:'patient-cluster'},[form,el('output',{role:'status','data-patient-status':'','aria-live':'polite',class:'retrieval-status',title:patientStatus},patientStatus)]);
 }
@@ -879,6 +879,8 @@ function cumulativeTableDom(node){
  const container=el('div',{class:'cumulative-preview'});
  if(!node)return container;
  container.append(DOMSerializer.fromSchema(editor.schema).serializeNode(editor.schema.nodeFromJSON(node)));
+ const table=container.querySelector('table'),columns=node.content[0]?.content?.length||0;
+ if(table&&columns>2)table.style.minWidth=`${Math.max(TABLE_TARGET_WIDTH,CUMULATIVE_MIN_DATE_WIDTH*(columns-1)+150)}px`;
  return container;
 }
 function showCumulativeLabs(){
