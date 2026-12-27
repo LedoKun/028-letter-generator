@@ -6,6 +6,17 @@ export const FINANCIAL = [
   'Where appropriate, we also kindly request that your team consider any available financial assistance or social welfare support for this patient.',
 ];
 
+export const CONTACT = [
+  'หากท่านต้องการข้อมูลเพิ่มเติม กรุณาติดต่อศูนย์บริการสาธารณสุข 28 กรุงธนบุรี',
+  'Please contact Public Health Center 28 Krung Thon Buri should you require any further information.',
+];
+
+export const OI_DEFAULT = 'TMP/SMX 80/400 mg';
+
+export const TEMPLATE_PRESETS = {
+  hcv: { id: 'hcv', name: 'HCV Referral', template: 'referral', sections: ['hcvActive', 'financial'] },
+};
+
 export const REFERRAL_POINTS = {
   clinical: ['hiv', 'syphilis', 'mpox', 'hbv', 'hcvActive', 'syphilisHistory', 'hcvHistory', 'tbHistory', 'tptCompleted', 'tptOngoing', 'tpt', 'otherHistory', 'tbActive', 'crag', 'cmvr', 'rpr', 'labResults'],
   medications: ['otherMedications'],
@@ -25,9 +36,7 @@ export function sectionDefaults(id, language = 'th') {
         ? { 'examination.date': date }
         : id === 'lab'
           ? { 'attachments.lab': label(['ผลตรวจทางห้องปฏิบัติการล่าสุด', 'Latest laboratory results'], language) }
-          : id === 'oi'
-            ? { 'oi.details': 'TMP/SMX 80/400 mg' }
-            : {};
+          : {};
 }
 
 export function writer(language) {
@@ -373,7 +382,7 @@ export function buildSection(id, language) {
         attrs: {},
         content: [
           P([B(...SECTIONS.oi.labels)]),
-          { type: 'bulletList', content: [{ type: 'listItem', attrs: {}, content: [P([G('oi.details', [F('oi.details')])])] }] },
+          { type: 'bulletList', content: [{ type: 'listItem', attrs: {}, content: [P([{ type: 'text', text: OI_DEFAULT }])] }] },
         ],
       }],
     });
@@ -399,7 +408,7 @@ export function buildSection(id, language) {
   } else if (id === 'admission') {
     content.push(P([T('จึงเรียนมาเพื่อโปรดพิจารณารับผู้ป่วยรายนี้เข้ารับการรักษาในโรงพยาบาลของท่าน', 'We would be grateful if you would consider admitting this patient for further hospital care.')]));
   } else if (id === 'financial') {
-    content.push(P([T(...FINANCIAL)]));
+    content.push(P([T(...FINANCIAL), T(' ', ' '), T(...CONTACT)]));
   } else if (id === 'lab') {
     content.push(...bullets([P([G('attachments.lab', [F('attachments.lab')])])], language === 'th' ? 'orderedList' : 'bulletList'));
   } else if (id === 'attachments') {
@@ -468,7 +477,7 @@ export function medicationRow(kind, id, language) {
   return { type: 'medicationRow', attrs: { id, kind }, content: [P(content)] };
 }
 
-export function createDocument(template, language = 'th', doctor = {}) {
+export function createDocument(template, language = 'th', doctor = {}, preset = null) {
   const { T, R, M, B, F, P, G } = writer(language);
   const H = (th, en) => ({ type: 'heading', attrs: { level: 2, spacingBefore: 8 }, content: [T(th, en)].filter(Boolean) });
   const physician = () => ({ ...F(language === 'th' ? 'doctor.th' : 'doctor.en'), attrs: { id: language === 'th' ? 'doctor.th' : 'doctor.en', languageBound: true } });
@@ -537,7 +546,7 @@ export function createDocument(template, language = 'th', doctor = {}) {
     body.push(group('closing', [insertionPoint('closing', 'Add a closing request', 'closing', null, ['admission', 'financial'])]));
   }
   if (template !== 'medical') {
-    body.push(P([T('หากท่านต้องการข้อมูลเพิ่มเติม กรุณาติดต่อศูนย์บริการสาธารณสุข 28 กรุงธนบุรี', 'Please contact Public Health Center 28 Krung Thon Buri should you require any further information.')], { role: 'closing', spacingBefore: 8 }));
+    body.push(P([T(...CONTACT)], { role: 'closing', condition: ['noneOfSections', ['financial']] }));
   }
   if (template === 'referral') {
     body.push(group('enclosures', [
@@ -553,7 +562,25 @@ export function createDocument(template, language = 'th', doctor = {}) {
     P([physician()]),
     P([G('doctor.license', [T('เลขที่ใบอนุญาตประกอบวิชาชีพเวชกรรม ', 'Medical licence number: '), F('doctor.license')])]),
   ]));
-  return { type: 'doc', content: [{ type: 'sessionData', attrs: { template, language, values, archives: {}, fieldArchives: {}, omitted: [] } }, ...body] };
+  const presetDefinition = preset ? TEMPLATE_PRESETS[preset] : null;
+  if (presetDefinition) {
+    for (const sectionId of presetDefinition.sections) {
+      const pointId = referralPoint(sectionId), section = buildSection(sectionId, language);
+      let inserted = false;
+      const insert = parent => {
+        if (inserted || !parent.content) return;
+        const index = parent.content.findIndex(node => node.type === 'insertionPoint' && node.attrs.id === pointId);
+        if (index >= 0) { parent.content.splice(index, 0, section); inserted = true; return; }
+        if (parent.type === 'clinicalGroup' && parent.attrs.id === pointId) { parent.content.push(section); inserted = true; return; }
+        parent.content.forEach(insert);
+      };
+      body.forEach(insert);
+    }
+  }
+  const activeSections = [];
+  const collectSections = node => { if (node.type === 'clinicalSection') activeSections.push(node.attrs.id); (node.content || []).forEach(collectSections); };
+  body.forEach(collectSections);
+  return { type: 'doc', content: [{ type: 'sessionData', attrs: { template, language, values, archives: {}, fieldArchives: {}, omitted: [], preset: presetDefinition ? preset : null, activeSections } }, ...body] };
 }
 
 function referralPurpose(language) {

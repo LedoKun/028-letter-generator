@@ -10,7 +10,9 @@
     const SHORT_MODULE_MAX_PAGE_FRACTION = 0.35;
     const PAGE_HEIGHT = 297 * MM;
     const PAGE_MARGIN_TOP = mm(34);
-    const PAGE_MARGIN_BOTTOM = mm(30);
+    // Mirrors the header top margin; measured header-to-body clearance is ~19.9 pt.
+    const BODY_FOOTER_CLEARANCE = mm(7);
+    const PAGE_MARGIN_BOTTOM = mm(30) + BODY_FOOTER_CLEARANCE;
     const PAGE_BODY_HEIGHT = PAGE_HEIGHT - PAGE_MARGIN_TOP - PAGE_MARGIN_BOTTOM;
 
     const logoDataUrlPromises = new Map();
@@ -270,7 +272,7 @@
         const textHeight = 6.5 * 1.3 * 0.85 * 5 + 2;
         return function (currentPage, pageCount) {
             return {
-                margin: [mm(13), 0, mm(13), mm(7)],
+                margin: [mm(13), BODY_FOOTER_CLEARANCE, mm(13), mm(7)],
                 table: {
                     widths: ['*', 180],
                     body: [[{
@@ -301,7 +303,7 @@
     function buildDocDefinition({ type, content, logoDataUrl, footerLogoDataUrl, generatedAt, language, pageBreakBefore = clinicalPageBreakBefore }) {
         return {
             pageSize: 'A4',
-            pageMargins: [mm(15), mm(34), mm(15), mm(30)],
+            pageMargins: [mm(15), PAGE_MARGIN_TOP, mm(15), PAGE_MARGIN_BOTTOM],
             header: makeHeader(logoDataUrl),
             footer: makeFooter(formatPrintedDate(generatedAt), footerLogoDataUrl),
             info: {

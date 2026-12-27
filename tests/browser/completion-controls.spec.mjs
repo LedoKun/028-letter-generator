@@ -27,17 +27,19 @@ for(const language of ['th','en']){
  });
  test(`OI prophylaxis menu adds the block, hides its insertion point and restores entered values: ${language}`,async({page})=>{
   await open(page,language);await page.evaluate(()=>clinical.addSections(['hiv']));await insertBlocks(page,['oi'],'hiv.optional');
-  await expect(page.locator('[data-section-id="hiv"] [data-section-id="oi"]')).toHaveCount(1);await expect(menu(page)).toHaveCount(0);expect(await active(page)).toBe('oi.details');await expect(point(page,'hiv.optional')).toBeHidden();
+  await expect(page.locator('[data-section-id="hiv"] [data-section-id="oi"]')).toHaveCount(1);await expect(menu(page)).toHaveCount(0);await expect(point(page,'hiv.optional')).toBeHidden();
+  const oiParagraph=page.locator('.tiptap [data-section-id="oi"] ul ul > li > p').first();await expect(oiParagraph).toHaveText('TMP/SMX 80/400 mg');
+  expect(await page.evaluate(()=>{const s=clinical.editor.state.selection;let listItems=0;for(let d=s.$from.depth;d>0;d--)if(s.$from.node(d).type.name==='listItem')listItems++;return {parent:s.$from.parent.type.name,text:s.$from.parent.textContent,listItems};})).toEqual({parent:'paragraph',text:'TMP/SMX 80/400 mg',listItems:2});
   await page.getByRole('button',{name:'Undo',exact:true}).click();await expect(page.locator('[data-section-id="oi"]')).toHaveCount(0);await expect(point(page,'hiv.optional')).toBeVisible();
-  await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(point(page,'hiv.optional')).toBeHidden();await page.evaluate(()=>clinical.setValue('oi.details','TMP/SMX 80/400 mg 1 tab oral OD'));
-  await removeSection(page,'oi');await expect(point(page,'hiv.optional')).toBeVisible();await insertBlocks(page,['oi'],'hiv.optional');await expect(field(page,'oi.details').locator('.field-content')).toHaveText('TMP/SMX 80/400 mg 1 tab oral OD');await expect(menu(page)).toHaveCount(0);
-  await page.keyboard.press('Shift+Tab');expect(await active(page)).toBe('pickup.days');await page.keyboard.press('Tab');expect(await active(page)).toBe('oi.details');
+  await page.getByRole('button',{name:'Redo',exact:true}).click();await expect(point(page,'hiv.optional')).toBeHidden();await expect(oiParagraph).toHaveText('TMP/SMX 80/400 mg');
+  await oiParagraph.click();await page.keyboard.press('End');await page.keyboard.insertText(' 1 tab oral OD');await expect(oiParagraph).toHaveText('TMP/SMX 80/400 mg 1 tab oral OD');
+  await removeSection(page,'oi');await expect(point(page,'hiv.optional')).toBeVisible();await insertBlocks(page,['oi'],'hiv.optional');await expect(oiParagraph).toHaveText('TMP/SMX 80/400 mg 1 tab oral OD');await expect(menu(page)).toHaveCount(0);
  });
  test(`Tab visits OI prophylaxis without insertion; slash and Enter insert: ${language}`,async({page})=>{
   await open(page,language);await page.evaluate(()=>clinical.addSections(['hiv']));await field(page,'hiv.latestVLDate').click();
   for(let step=0;step<8;step++){await page.keyboard.press('Tab');if(await page.evaluate(()=>document.activeElement?.closest?.('[data-insertion-point]')?.dataset.insertionPoint)==='hiv.optional')break;}
   await expect(point(page,'hiv.optional')).toBeFocused();await expect(menu(page)).toHaveCount(0);await expect(page.locator('[data-section-id="oi"]')).toHaveCount(0);
-  await page.keyboard.press('/');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');expect(await active(page)).toBe('oi.details');await expect(point(page,'hiv.optional')).toBeHidden();
+  await page.keyboard.press('/');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');await expect(page.locator('.tiptap [data-section-id="oi"] ul ul > li > p').first()).toHaveText('TMP/SMX 80/400 mg');expect(await page.evaluate(()=>clinical.editor.state.selection.$from.parent.textContent)).toBe('TMP/SMX 80/400 mg');await expect(point(page,'hiv.optional')).toBeHidden();
  });
  test(`all diagnoses hide their Add button; removal and Undo restore availability: ${language}`,async({page})=>{
   await open(page,language);await selectAll(page,'clinical');await expect(point(page,'clinical')).toBeHidden();expect(await active(page)).toBe('hiv.napId');

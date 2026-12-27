@@ -1,6 +1,7 @@
 import { definition, canonicalFieldId, label } from './fields.mjs';
 import { parseClinicalDate, displayDate, calculateAge, addCalendarDays, inclusiveDays, exactDate, formatDateInputValue, formatMonthYearInputValue, formatTimeInputValue, parseTime24 } from './dates.mjs';
 import { normaliseIdentificationNumber, validateIdentificationNumber, identificationLabel } from './clinical-rules.mjs';
+import { OI_DEFAULT } from './templates.mjs';
 
 export const sessionOf = (doc) => doc.content?.[0]?.attrs || doc.firstChild?.attrs;
 export function walk(node, fn) { fn(node); for (const child of node.content || []) walk(child, fn); }
@@ -78,6 +79,7 @@ export function conditionActive(condition, session) {
       && !!exactDate(valueOf(session, 'examination.date'));
   }
   if (op === 'oneOfSections') return session.activeSections?.some((section) => id.includes(section)) || false;
+  if (op === 'noneOfSections') return !session.activeSections?.some((section) => id.includes(section));
   return false;
 }
 
@@ -314,6 +316,12 @@ export function hydrate(doc) {
   const session = sessionOf(out);
   const clean = (node) => {
     if (node.type === 'field') {
+      if (node.attrs.id === 'oi.details') {
+        const existing = (node.content || []).filter((n) => n.type === 'text' || n.type === 'hardBreak').map((n) => n.type === 'hardBreak' ? { type: 'hardBreak' } : { ...n });
+        if (existing.some((n) => n.type === 'hardBreak' || n.text?.replace(/[\u200B\uFEFF\uFFFC]/g, '').trim())) return existing;
+        const marks = node.content?.[0]?.type === 'text' ? node.content[0].marks : undefined;
+        return (displayValue(session, 'oi.details') || OI_DEFAULT).trim().split('\n').flatMap((line, i) => [...(i ? [{ type: 'hardBreak' }] : []), ...(line ? [{ type: 'text', text: line, ...(marks ? { marks } : {}) }] : [])]);
+      }
       const cid = canonicalFieldId(node.attrs.id);
       node.attrs = { occurrence: newId(), ...node.attrs, id: cid };
       const text = displayValue(session, cid);
@@ -330,7 +338,7 @@ export function hydrate(doc) {
     } else if (node.type === 'text') {
       if (node.text === '\u200B' && node.marks?.some(mark=>mark.type==='templateText')) node.text = '';
     } else if (node.content) {
-      node.content = node.content.map(clean).filter((n) => n && !(n.type === 'text' && !n.text));
+      node.content = node.content.map(clean).flat().filter((n) => n && !(n.type === 'text' && !n.text));
     }
     return node;
   };

@@ -29,7 +29,7 @@ async function open(page) {
   await page.addInitScript(() => localStorage.setItem('documentLanguage', 'en'));
   await page.route('**/api/v1/patient-data-status', route => route.fulfill({ json: { enabled: true } }));
   await page.goto('/referral/');
-  await expect(page.locator('.tiptap')).toBeFocused();
+  await expect(page.getByLabel('Patient HN')).toBeFocused();
 }
 
 async function importPatient(page, hn, label = 'Import patient') {

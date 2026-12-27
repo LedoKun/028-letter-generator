@@ -7,7 +7,7 @@ import { closeHistory } from '@tiptap/pm/history';
 import { CellSelection, TableMap } from '@tiptap/pm/tables';
 import { EditorState, TextSelection } from '@tiptap/pm/state';
 import { TEMPLATE_NAMES, definition, label } from './fields.mjs';
-import { INSERT_BLOCKS, createDocument, buildBlock, medicationRow, referralPoint, sectionDefaults, availableBlocks } from './templates.mjs';
+import { INSERT_BLOCKS, TEMPLATE_PRESETS, createDocument, buildBlock, medicationRow, referralPoint, sectionDefaults, availableBlocks } from './templates.mjs';
 import { hydrate, sessionOf, valueOf, displayValue, normalise, recalculate, validateDocument, walk, newId } from './model.mjs';
 import { SessionData, TemplateText, LocalizedSuffix, Field, Phrase, ClinicalSection, ClinicalGroup, MedicationRow, BodyText, PageBreak, Picture, InsertionPoint, LayoutAttributes, FieldBehaviour, activeField, fieldsInOrder, focusField, focusStop, focusInitialField, moveField, updateSession, commitField } from './nodes.mjs';
 import { PatientSession, patchSession } from './session.mjs';
@@ -24,7 +24,7 @@ import { templateStorage, validateTemplate, TEMPLATE_LIMIT, templateDocumentType
 const app=document.querySelector('#app');
 const routes={referral:'/referral/index.html',medical:'/medical-certificate/index.html',medication:'/certificate-medication-letter/index.html',freeform:'/free-form-letter/index.html'};
 const UI={clear:['ล้างข้อมูลในเอกสาร','Clear Form'],preview:['ดูตัวอย่าง PDF','PDF Preview'],print:['พิมพ์','Print'],download:['ดาวน์โหลด PDF','Download PDF'],undo:['ย้อนกลับ','Undo'],redo:['ทำซ้ำ','Redo'],help:['แป้นพิมพ์ลัด','Keyboard Shortcuts'],close:['ปิด','Close'],remove:['นำออก','Remove'],up:['ขึ้น','Move Up'],down:['ลง','Move Down'],restore:['คืนค่า','Restore'],add:['เพิ่ม','Add']};
-let editor,language='th',dirty=false,baseline='',busy=false,zoom=100,continuous=false,layout={pages:1,stable:true},pagesLayer,banner,opening=0,sectionControlHost=null,toastHost=null;
+let editor,language='th',dirty=false,baseline='',busy=false,zoom=100,continuous=false,layout={pages:1,stable:true},pagesLayer,banner,opening=0,sectionControlHost=null,toastHost=null,initialFocus=false;
 const sectionControlButtons=new Map();
 const patientMemory=new PatientSession();
 let patientLookupEnabled=false,patientSnapshot=null,patientRequest=null,patientDialog=null,patientReference=null,patientHn='',patientStatus='';
@@ -68,6 +68,7 @@ function letterLanguageSelector(){return el('select',{class:'document-language',
 function toolbarBrand(){return el('div',{class:'toolbar-brand',title:'Clinical Documents'},[el('img',{src:'/media/favicon/android-chrome-192x192.png',alt:'Clinical Documents'})]);}
 function separator(){return el('span',{class:'toolbar-separator','aria-hidden':'true'});}
 function templateAtPath(path){return Object.keys(routes).find(id=>[routes[id],routes[id].replace('index.html',''),routes[id].replace('/index.html','')].includes(path))||'referral';}
+function focusDocumentTitle(){if(!editor||templateMode)return false;const entry=fieldsInOrder(editor).find(field=>field.node.attrs.id==='document.title');if(!entry)return false;focusField(editor,entry,false);return true;}
 function navigate(template){if(!routes[template])return;history.pushState({},'',routes[template]);openTemplate(template);}
 function selectControl(name,options,fn){const select=el('select',{'aria-label':name,onchange:e=>fn(e.target.value)},options.map(([value,text])=>el('option',{value},text)));return select;}
 function format(text,command,title){return button(text,()=>editor.chain().focus()[command]().run(),{title,onmousedown:e=>e.preventDefault(),'aria-label':title,'data-command':command,'aria-pressed':editor?.isActive(command.replace('toggle','').toLowerCase())||false});}
@@ -117,6 +118,7 @@ function tableControl(){
 }
 function renderToolbar(){
  const host=document.querySelector('#toolbar');if(!host)return;
+ const activeHn=document.activeElement?.matches?.('.patient-lookup input[aria-label="Patient HN"]')?{start:document.activeElement.selectionStart,end:document.activeElement.selectionEnd}:null;
  const main=el('div',{class:'main-tools'},[
   el('div',{class:'main-left'},[
    toolbarBrand(),
@@ -156,15 +158,16 @@ function renderToolbar(){
   button('+',()=>setZoom(zoom+10),{'aria-label':'Zoom in',title:'Zoom in (Ctrl/Cmd +)','data-zoom-in':'',disabled:zoom===200,onmousedown:event=>event.preventDefault()}),
   el('output',{'aria-label':'Zoom percentage','aria-live':'polite'},zoom+'%')]),actions]);
  host.replaceChildren(main,controls);
+ if(activeHn){const input=host.querySelector('.patient-lookup input[aria-label="Patient HN"]');if(input){input.focus({preventScroll:true});try{if(activeHn.start!=null)input.setSelectionRange(activeHn.start,activeHn.end);}catch{}}}
 }
 function templateControls(){
- const {templateKey}=sessionOf(editor.state.doc),active=templates.find(item=>item.id===templateKey);
- const trigger=button('',()=>openTemplatesMenu(trigger),{class:'templates-trigger','aria-label':'Templates','aria-haspopup':'dialog',title:active?active.name:'Manage reusable templates','data-templates':'',onmousedown:event=>event.preventDefault()});
- trigger.append(el('span',{class:'templates-trigger-label'},active?active.name:'Templates'),' ▾');
+ const {templateKey,preset}=sessionOf(editor.state.doc),active=templates.find(item=>item.id===templateKey),presetInfo=preset?TEMPLATE_PRESETS[preset]:null;
+ const trigger=button('',()=>openTemplatesMenu(trigger),{class:'templates-trigger','aria-label':'Templates','aria-haspopup':'dialog',title:active?active.name:presetInfo?presetInfo.name:'Manage reusable templates','data-templates':'',onmousedown:event=>event.preventDefault()});
+ trigger.append(el('span',{class:'templates-trigger-label'},active?active.name:presetInfo?presetInfo.name:'Templates'),' ▾');
  return trigger;
 }
 function openTemplatesMenu(trigger,renameId=null){
- const {template,templateKey}=sessionOf(editor.state.doc);
+ const {template,templateKey,preset}=sessionOf(editor.state.doc);
  const wrap=fn=>()=>{document.querySelector('.editor-dropdown')?.close(false);fn();};
  if(templateMode){
   const content=[
@@ -187,7 +190,7 @@ function openTemplatesMenu(trigger,renameId=null){
   return;
  }
  const list=el('div',{class:'template-menu'});
- const builtinActive=!templateKey;
+ const builtinActive=!templateKey&&!preset;
  const builtin=el('div',{class:`template-item${builtinActive?' is-active':''}`,'data-template-builtin':template},[
   button(`Default — ${label(TEMPLATE_NAMES[template],'en')}`,wrap(()=>openTemplate(template,false,null)),{'aria-current':builtinActive?'true':null,class:'template-select'}),
   ...(builtinActive?[el('span',{class:'template-active',title:'Active template','aria-label':'Active template'},'✓')]:[]),
@@ -197,6 +200,18 @@ function openTemplatesMenu(trigger,renameId=null){
   button('Export Template',wrap(()=>exportBuiltinTemplate(template,language))),
  ]));
  list.append(builtin);
+ for(const item of Object.values(TEMPLATE_PRESETS).filter(presetItem=>presetItem.template===template)){
+  const activePreset=preset===item.id;
+  const presetItem=el('div',{class:`template-item${activePreset?' is-active':''}`,'data-template-preset':item.id},[
+   button(item.name,wrap(()=>openTemplate(item.template,false,null,item.id)),{'aria-current':activePreset?'true':null,class:'template-select'}),
+   ...(activePreset?[el('span',{class:'template-active',title:'Active template','aria-label':'Active template'},'✓')]:[]),
+  ]);
+  if(activePreset)presetItem.append(el('div',{class:'template-actions'},[
+   button('Edit Template',wrap(()=>editTemplate(null,item.template,item.id))),
+   button('Export Template',wrap(()=>exportBuiltinTemplate(item.template,language,item.id))),
+  ]));
+  list.append(presetItem);
+ }
  const custom=[...templates].sort((a,b)=>a.name.localeCompare(b.name));
  if(custom.length){
   list.append(el('p',{class:'template-heading'},'Custom templates'));
@@ -253,8 +268,8 @@ function openTemplatesMenu(trigger,renameId=null){
   renderToolbar();
  }catch{showMessage('Browser template storage is unavailable. Document editing is still available.');}
 }
-function editTemplate(record,base){
- const {template,templateKey}=sessionOf(editor.state.doc);
+function editTemplate(record,base,preset=null){
+ const {template,templateKey,preset:currentPreset}=sessionOf(editor.state.doc);
  commitField(editor);
  patientMemory.remember(editor.state,baseline);
  const previousSession=sessionOf(editor.state.doc);
@@ -277,11 +292,13 @@ function editTemplate(record,base){
  opening++;
  document.querySelector('.editor-dropdown')?.close(false);
  const targetBase=base||record?.documentType||template;
+ const targetPreset=record?null:preset||null;
  const nextLanguage=record?.language==='en'||record?.language==='th'?record.language:language;
  language=nextLanguage;
- templateMode={previous:templates.find(item=>item.id===templateKey),base:targetBase,id:record?.id||null,name:record?.name||defaultTemplateName(targetBase,language),language,sensitive};
- const doc=createDocument(targetBase,language);
+ templateMode={previous:templates.find(item=>item.id===templateKey),previousPreset:record?null:currentPreset,base:targetBase,id:record?.id||null,name:record?.name||(targetPreset&&TEMPLATE_PRESETS[targetPreset]?TEMPLATE_PRESETS[targetPreset].name:defaultTemplateName(targetBase,language)),language,sensitive};
+ const doc=createDocument(targetBase,language,{},targetPreset);
  if(record)doc.content.splice(1,Infinity,...structuredClone(record.document.content));
+ doc.content[0].attrs.preset=null;doc.content[0].attrs.templateKey=null;
  editor.view.updateState(EditorState.create({schema:editor.schema,plugins:editor.state.plugins,doc:editor.schema.nodeFromJSON(hydrate(doc))}));
  updateSession(editor,s=>s,{addToHistory:false,force:true});
  baseline=editor.state.doc;
@@ -294,7 +311,7 @@ function leaveTemplate(){
  if(!editor.state.doc.eq(baseline)&&!confirm('Discard the unsaved template edits?'))return;
  templateMode=null;
  document.querySelector('.editor-dropdown')?.close(false);
- openTemplate(mode.base,true,mode.previous);
+ openTemplate(mode.previous?.documentType||mode.base,true,mode.previous||null,mode.previous?null:mode.previousPreset);
 }
 function templatePatientContentError(content,sensitive){
  const text=[],tables=[];
@@ -344,10 +361,12 @@ function exportTemplate(record){
  const link=el('a',{href:url,download:`${record.id}.json`});
  link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
-async function exportBuiltinTemplate(template,language){
+async function exportBuiltinTemplate(template,language,preset=null){
  try{
-  const doc=createDocument(template,language);
-  const record=await validateTemplate({schemaVersion:1,id:`default-${template}-${language}`,name:defaultTemplateName(template,language),documentType:template,language,document:{type:'doc',content:doc.content.slice(1)}},editor.schema,doc.content[0]);
+  const doc=createDocument(template,language,{},preset);
+  const name=preset&&TEMPLATE_PRESETS[preset]?TEMPLATE_PRESETS[preset].name:defaultTemplateName(template,language);
+  const id=preset?`preset-${preset}-${language}`:`default-${template}-${language}`;
+  const record=await validateTemplate({schemaVersion:1,id,name,documentType:template,language,document:{type:'doc',content:doc.content.slice(1)}},editor.schema,doc.content[0]);
   exportTemplate(record);
  }catch{showMessage('The template could not be exported.');}
 }
@@ -399,6 +418,7 @@ function updatePatientControls(){
 }
 function patientLookupControls(){
  const input=el('input',{type:'text',value:patientHn,maxlength:16,autocomplete:'off','aria-label':'Patient HN',placeholder:'1234/65-28',oninput:event=>{patientHn=event.target.value;}});
+ input.addEventListener('keydown',event=>{if(event.key==='Tab'&&!event.shiftKey&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&focusDocumentTitle())event.preventDefault();});
  const form=el('form',{class:'patient-lookup',onsubmit:event=>{event.preventDefault();lookupPatient(patientHn,false);}},[
   input,el('button',{type:'submit','data-patient-fetch':''},'Fetch'),
   button('Refresh',()=>lookupPatient(patientSnapshot.patient.hn,true),{disabled:!patientSnapshot||!!patientRequest,'data-patient-refresh':''}),
@@ -462,9 +482,9 @@ function confirmPatient(snapshot,controller){
   if(patientRequest!==controller||templateMode)return;
   patientRequest=null;modal.close();
   if(!same){
-   const {template,templateKey}=sessionOf(editor.state.doc);
+   const {template,templateKey,preset}=sessionOf(editor.state.doc);
    patientMemory.clear();closePatientReference();
-   openTemplate(template,true,templates.find(record=>record.id===templateKey));
+   openTemplate(template,true,templates.find(record=>record.id===templateKey),preset);
   }
   updateSession(editor,session=>{
    for(const [id,value] of Object.entries(mapped)){
@@ -690,8 +710,8 @@ function renderPages(next){layout=next;if(!pagesLayer)return;
  const status=document.querySelector('[data-document-status]');if(status)status.textContent=documentStatus();
  if(!next.stable)showMessage(tr('โปรดตรวจสอบการจัดหน้าในตัวอย่าง PDF','Please check the layout in PDF Preview'));
 }
-function templateContent(template,inherit=true){
- const doc=createDocument(template,language,doctorPreferences()),s=patientMemory.merge(doc.content[0].attrs);doc.content[0].attrs=s;
+function templateContent(template,inherit=true,preset=null){
+ const doc=createDocument(template,language,doctorPreferences(),preset),s=patientMemory.merge(doc.content[0].attrs);doc.content[0].attrs=s;
  if(template==='medication'&&inherit&&editor){
   const source=patientMemory.documents.get('referral')?.state.doc||editor.state.doc,sourceSession=sessionOf(source),medicines=[];
   source.descendants(node=>{if(node.type.name==='medicationRow'&&['art','otherMed'].includes(node.attrs.kind)){const name=displayValue(sourceSession,`${node.attrs.kind}.${node.attrs.id}.name`);if(name)medicines.push(name);}});
@@ -701,18 +721,19 @@ function templateContent(template,inherit=true){
  }
  return hydrate(doc);
 }
-async function openTemplate(template,reset=false,record=null){
+async function openTemplate(template,reset=false,record=null,preset=null){
  if(templateMode){leaveTemplate();return;}
  document.documentElement.lang='en';const version=++opening;
  if(editor){
   if(!reset){commitField(editor);patientMemory.remember(editor.state,baseline);}
   document.querySelector('.editor-dropdown')?.close(false);
-  const saved=patientMemory.documents.get(record?.id||template);
+  const saved=patientMemory.documents.get(record?.id||(preset?`${template}:${preset}`:template));
   if(saved){language=sessionOf(saved.state.doc).language;editor.view.updateState(saved.state);baseline=saved.baseline;updateSession(editor,s=>patientMemory.merge(s),{addToHistory:false,force:true});}
   else{
    if(record)language=record.language;
-   const json=templateContent(template,!reset);
-   if(record){json.content.splice(1,Infinity,...structuredClone(record.document.content));json.content[0].attrs.templateKey=record.id;}
+   const json=templateContent(template,!reset,record?null:preset);
+   if(record){json.content.splice(1,Infinity,...structuredClone(record.document.content));json.content[0].attrs.templateKey=record.id;json.content[0].attrs.preset=null;}
+   else json.content[0].attrs.preset=preset||null;
    const doc=editor.schema.nodeFromJSON(hydrate(json));editor.view.updateState(EditorState.create({schema:editor.schema,plugins:editor.state.plugins,doc}));updateSession(editor,s=>s,{addToHistory:false,force:true});baseline=editor.state.doc;
   }
   try{localStorage.setItem('documentLanguage',language);}catch{}
@@ -732,12 +753,15 @@ async function openTemplate(template,reset=false,record=null){
    SessionData,TemplateText,LocalizedSuffix,Field,Phrase,ClinicalSection,ClinicalGroup,MedicationRow,BodyText,PageBreak,Picture,InsertionPoint,TextStyle,FontSize,TextAlign.configure({types:['heading','paragraph']}),TableKit.configure({table:{resizable:true}}),LayoutAttributes,FieldBehaviour.extend({priority:1000}),FormattingMarks,Pagination.configure({onLayout:renderPages,continuous:()=>continuous})],
   content:templateContent(template),
   editorProps:{attributes:{role:'textbox','aria-label':tr('เนื้อหาเอกสารที่แก้ไขได้','Editable document body'),'aria-multiline':'true',lang:language,spellcheck:'false'}},
-  onCreate:({editor:e})=>{updateSession(e,s=>s,{addToHistory:false,force:true});baseline=e.state.doc;patientMemory.capture(sessionOf(e.state.doc));patientMemory.remember(e.state,baseline);dirty=false;focusInitialField(e);syncSectionControls();loadTemplates();},
+  onCreate:({editor:e})=>{updateSession(e,s=>s,{addToHistory:false,force:true});baseline=e.state.doc;patientMemory.capture(sessionOf(e.state.doc));patientMemory.remember(e.state,baseline);dirty=false;syncSectionControls();loadTemplates();},
   onUpdate:({editor:e,transaction})=>{if(!templateMode){patientMemory.capture(sessionOf(e.state.doc),sessionOf(transaction.before));if(baseline?.type){patientMemory.remember(e.state,baseline);dirty=patientMemory.dirty(e.state,baseline);}if(editor)saveDoctorPreferences();}if(editor)syncSectionControls();},
   onSelectionUpdate:()=>{if(editor){const menu=document.querySelector('.editor-dropdown');if(menu?.dataset.occurrence&&menu.dataset.occurrence!==activeField(editor)?.node.attrs.occurrence)menu.close(false);if(editor.state.selection.node?.type.name==='picture'&&!document.querySelector('.editor-dropdown'))pictureTools(editor.state.selection.node,editor.state.selection.from);positionSectionControls();}},
   onTransaction:()=>{if(editor)syncFormatting();},
  });
  window.clinical.editor=editor;renderToolbar();renderPages({pages:1,stable:true});syncSectionControls();bindSectionControls();bindInsertControl();
+ const startup=initialFocus;initialFocus=false;
+ const hn=startup&&patientLookupEnabled&&!templateMode?document.querySelector('.patient-lookup input[aria-label="Patient HN"]'):null;
+ if(hn&&!hn.disabled&&!document.querySelector('dialog[open]'))hn.focus({preventScroll:true});else focusInitialField(editor);
 }
 function locations(type){const out=[];editor.state.doc.descendants((node,pos)=>{if(node.type.name===type)out.push({node,pos});});return out;}
 function insertionPosition(point){if(!point)return;const before=editor.state.doc.resolve(point.pos).nodeBefore;return point.pos-(before?.attrs.prosePlaceholder?before.nodeSize:0);}
@@ -783,7 +807,19 @@ function addSections(ids,fresh=false,anchorId=null){
  }
  editor.view.dispatch(transaction);
  const added=new Set(nodes.map(node=>node.attrs.id));
- const first=fieldsInOrder(editor).find(field=>{const $pos=editor.state.doc.resolve(field.pos+1);for(let depth=$pos.depth;depth>0;depth--)if($pos.node(depth).type.name==='clinicalSection'&&added.has($pos.node(depth).attrs.id))return true;return false;});focusField(editor,first);return !!first;
+ const first=fieldsInOrder(editor).find(field=>{const $pos=editor.state.doc.resolve(field.pos+1);for(let depth=$pos.depth;depth>0;depth--)if($pos.node(depth).type.name==='clinicalSection'&&added.has($pos.node(depth).attrs.id))return true;return false;});
+ if(first){focusField(editor,first);return true;}
+ if(added.has('oi')){
+  let position=null;
+  editor.state.doc.descendants((node,pos)=>{
+   if(position!==null||node.type.name!=='paragraph'||!node.textContent.trim())return;
+   const $pos=editor.state.doc.resolve(pos);let inOi=false,listItems=0;
+   for(let depth=$pos.depth;depth>0;depth--){const ancestor=$pos.node(depth);if(ancestor.type.name==='clinicalSection'&&ancestor.attrs.id==='oi')inOi=true;if(ancestor.type.name==='listItem')listItems++;}
+   if(inOi&&listItems>=2)position=pos+node.nodeSize-1;
+  });
+  if(position!==null){editor.view.dispatch(editor.state.tr.setSelection(TextSelection.create(editor.state.doc,position)));editor.view.focus();return true;}
+ }
+ return false;
 }
 function removeSection(entry){const s=structuredClone(sessionOf(editor.state.doc));s.archives[entry.node.attrs.id]=entry.node.toJSON();editor.view.dispatch(patchSession(closeHistory(editor.state.tr).setMeta('sessionUpdate',true),s).delete(entry.pos,entry.pos+entry.node.nodeSize));}
 function moveEntry(entry,delta,type){
@@ -1101,7 +1137,7 @@ async function exportDocument(action){
  }catch{showMessage(tr('ไม่สามารถสร้าง PDF ได้ ข้อมูลในเอกสารยังอยู่ครบ กรุณาลองอีกครั้ง','Unable to generate the PDF. Your letter is preserved. Please try again.'));}
  finally{busy=false;}
 }
-function clearForm(){if(dirty&&!confirm('Clear all patient information, pictures and edits in every retained template? Doctor preferences and the selected template/language are kept.'))return;const {template,templateKey}=sessionOf(editor.state.doc);saveDoctorPreferences();cancelPatientRequest();closePatientReference();patientSnapshot=null;patientHn='';patientStatus='';patientMemory.clear();dirty=false;openTemplate(template,true,templates.find(record=>record.id===templateKey));}
+function clearForm(){if(dirty&&!confirm('Clear all patient information, pictures and edits in every retained template? Doctor preferences and the selected template/language are kept.'))return;const {template,templateKey,preset}=sessionOf(editor.state.doc);saveDoctorPreferences();cancelPatientRequest();closePatientReference();patientSnapshot=null;patientHn='';patientStatus='';patientMemory.clear();dirty=false;openTemplate(template,true,templates.find(record=>record.id===templateKey),preset);}
 window.clinical={editor:null,payload,setValue,addSections,switchTemplate:navigate,get layout(){return layout;},get dirty(){return dirty;}};
 document.addEventListener('fieldchoices',event=>{if(!editor)return;const entry=fieldsInOrder(editor).find(f=>f.node.attrs.occurrence===event.detail.occurrence);if(entry)choiceDialog(entry,event.detail.automatic);});
 document.addEventListener('fieldinputlimit',event=>showMessage('The pasted value exceeds this field’s input limit. The existing value was kept. '+(definition(event.detail.id).inputHint||'')));
@@ -1113,10 +1149,15 @@ window.addEventListener('beforeunload',event=>{if(dirty||templateMode&&!editor.s
 window.addEventListener('popstate',()=>openTemplate(templateAtPath(location.pathname)));
 document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='p'&&editor&&!document.querySelector('dialog[open]')){event.preventDefault();exportDocument('print');}});
 document.addEventListener('keydown',event=>{if(!editor||event.isComposing||editor.view.composing||event.altKey||!(event.ctrlKey||event.metaKey)||document.querySelector('dialog[open]'))return;const plus=['+','='].includes(event.key)||['Equal','NumpadAdd'].includes(event.code),minus=['-','_'].includes(event.key)||['Minus','NumpadSubtract'].includes(event.code);if(plus||minus){event.preventDefault();setZoom(zoom+(plus?10:-10));}},true);
-openTemplate(templateAtPath(location.pathname));
-fetch('/api/v1/patient-data-status',{cache:'no-store'}).then(response=>
- response.ok&&response.headers.get('content-type')?.includes('application/json')?response.json():null
-).then(config=>{
- if(config?.enabled===true){patientLookupEnabled=true;if(editor)renderToolbar();}
-}).catch(()=>{});
+async function initialiseApplication(){
+ let config=null;
+ try{
+  const response=await fetch('/api/v1/patient-data-status',{cache:'no-store'});
+  config=response.ok&&response.headers.get('content-type')?.includes('application/json')?await response.json():null;
+ }catch{}
+ if(config?.enabled===true)patientLookupEnabled=true;
+ initialFocus=true;
+ await openTemplate(templateAtPath(location.pathname));
+}
+initialiseApplication();
 window.addEventListener('pagehide',cancelPatientRequest);

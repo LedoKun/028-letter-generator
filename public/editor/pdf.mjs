@@ -102,7 +102,11 @@ export function toPdf(doc) {
   }
   if(node.type==='clinicalSection'||node.type==='clinicalGroup') {
    if(node.attrs.id==='art'){const item=children.find(child=>child.type==='bulletList')?.content?.[0];const hasSupply=printableField('pickup.date',session)||printableField('pickup.days',session);if(item&&!hasSupply&&!hasManualContent(node)&&!meaningful(blocks(item.content.slice(1),true)))return [];}
-   if(node.attrs.id==='oi'&&!printableField('oi.details',session)&&!hasManualContent(node))return [];
+   if(node.attrs.id==='oi'){
+    let hasMedication=printableField('oi.details',session);
+    if(!hasMedication){const outer=children.find(child=>child.type==='bulletList')?.content?.[0],scan=n=>{if(n.type==='text'&&String(n.text||'').replace(/[\u200B\uFEFF\uFFFC]/g,'').trim())hasMedication=true;(n.content||[]).forEach(scan);};(outer?.content||[]).filter(child=>child.type!=='paragraph').forEach(scan);}
+    if(!hasMedication)return [];
+   }
    const output=blocks(children,inList),body=blocks(children.filter(c=>c.type!=='heading'),inList);
    if(node.type==='clinicalGroup'&&node.attrs.id==='signature'&&[4,5].includes(children.length)&&children.every(child=>child.type==='paragraph')&&output.flatMap(n=>n.text||[]).map(run=>run.text).join('').length<400)return applyId(node,[{stack:output,unbreakable:true}]);
    const result=meaningful(body)||(node.attrs.diagnosis||children.some(child=>child.type==='heading'&&supported(child)&&hasManualContent(child)))&&meaningful(output)?applyId(node,output):[];

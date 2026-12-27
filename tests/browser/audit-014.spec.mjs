@@ -61,7 +61,7 @@ async function open(page, options = {}) {
   await page.route('**/api/v1/patient-data-status', route => route.fulfill({ json: { enabled: true } }));
   await page.route('**/api/v1/letter-data', route => route.fulfill({ json: options.data || snapshot(options) }));
   await page.goto('/referral/');
-  await expect(page.locator('.tiptap')).toBeFocused();
+  await expect(page.getByLabel('Patient HN')).toBeFocused();
 }
 
 async function importByEnter(page, hn = '1234/65-28') {
@@ -169,7 +169,7 @@ test('patient confirmation uses Enter to import, Escape and Cancel to cancel, an
   await page.route('**/api/v1/patient-data-status', route => route.fulfill({ json: { enabled: true } }));
   await page.route('**/api/v1/letter-data', route => fail ? route.fulfill({ status: 409, json: { error: { code: 'IDENTITY_CONFLICT', message: 'Patient identity could not be verified.' } } }) : route.fulfill({ json: snapshot() }));
   await page.goto('/referral/');
-  await expect(page.locator('.tiptap')).toBeFocused();
+  await expect(page.getByLabel('Patient HN')).toBeFocused();
 
   const toolbarHeight = async () => page.locator('#toolbar').evaluate(node => node.getBoundingClientRect().height);
   const baseline = await toolbarHeight();

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {FIELDS,definition,legacyFieldMap,TEMPLATE_NAMES,DOCUMENT_TITLES} from '../public/editor/fields.mjs';
-import {createDocument,buildSection,medicationRow,SECTIONS,INSERT_BLOCKS,buildBlock,FINANCIAL,referralPoint,sectionDefaults,REFERRAL_POINTS,availableBlocks} from '../public/editor/templates.mjs';
+import {createDocument,buildSection,medicationRow,SECTIONS,INSERT_BLOCKS,buildBlock,FINANCIAL,CONTACT,OI_DEFAULT,referralPoint,sectionDefaults,REFERRAL_POINTS,availableBlocks} from '../public/editor/templates.mjs';
 import {parseClinicalDate,displayDate,calculateAge,addCalendarDays,inclusiveDays,today} from '../public/editor/dates.mjs';
 import {hydrate,sessionOf,walk,valueOf,displayValue,normalise,recalculate,validateDocument,fieldRequirements,visibleFields,formatFieldInput,templateProse,fieldError,inputFitsField} from '../public/editor/model.mjs';
 import {toPdf} from '../public/editor/pdf.mjs';
@@ -55,6 +55,7 @@ test('current TB fields remain separate from completed treatment and have no ass
 });
 function appendMedicine(doc,sectionId,row){walk(section(doc,sectionId),parent=>{const index=parent.content?.findIndex(n=>n.type==='insertionPoint'&&n.attrs.id==='medicine:'+sectionId);if(index>=0)parent.content.splice(index,0,row);});}
 function section(doc,id){let found;walk(doc,node=>{if(node.type==='clinicalSection'&&node.attrs.id===id)found=node;});return found;}
+function setOi(doc,text){const outer=section(doc,'oi').content[0],nested=outer.content[0].content.find(child=>child.type==='bulletList'),target=nested?.content?.[0]?.content?.[0];if(target)target.content=text?[{type:'text',text}]:[];}
 test('referral purpose retains acronym casing and the clinic uses its official name',()=>{
  const option=FIELDS['referral.purposes'].options.find(option=>option.value==='hivCareTreatment');assert.equal(option.labels[1],'HIV care and treatment');
  const doc=make('referral','en',{'referral.purposes':['hivCareTreatment']});const text=output(doc);assert.match(text,/Referral Letter/);assert.match(text,/for HIV care and treatment/);assert.match(text,/Please contact Public Health Center 28 Krung Thon Buri should you require any further information\./);
@@ -147,9 +148,9 @@ test('generic identification numbers remain unchanged strings in Thai referral o
 });
 test('all eleven original disease/history modules have real content and preserved field bindings',()=>{const disease=Object.values(SECTIONS).filter(s=>s.disease&&s.originalIds.length);assert.equal(disease.length,11);for(const section of disease){const node=buildSection(section.id,'en');const fields=[];walk(node,n=>{if(n.type==='field'){assert.ok(definition(n.attrs.id),n.attrs.id);fields.push(n.attrs.id);}});if(!['hbv','hcvActive','syphilisHistory'].includes(section.id))assert.ok(fields.length,section.id);assert.ok(section.originalIds[0]);}});
 test('ART, OI and independent other medication rows preserve all dosing fields',()=>{
- const doc=make('referral','en',{'art.one.name':'TDF/3TC/DTG','art.one.tablets':'1','art.one.time':'930','oi.details':'TMP/SMX 80/400 mg 1 tab oral OD','otherMed.one.name':'Fluconazole','otherMed.one.strength':'200 mg','otherMed.one.frequency':'OD','otherMed.one.quantity':'28'},['art','oi','otherMedications']);
+ const doc=make('referral','en',{'art.one.name':'TDF/3TC/DTG','art.one.tablets':'1','art.one.time':'930','otherMed.one.name':'Fluconazole','otherMed.one.strength':'200 mg','otherMed.one.frequency':'OD','otherMed.one.quantity':'28'},['art','oi','otherMedications']);setOi(doc,'TMP/SMX 80/400 mg 1 tab oral OD');
  for(const [sectionId,kind]of [['art','art'],['otherMedications','otherMed']])appendMedicine(doc,sectionId,medicationRow(kind,'one','en'));
- const text=output(doc);for(const part of ['TDF/3TC/DTG','1 tablet once daily at 09:30','Opportunistic infection prophylaxis','TMP/SMX 80/400 mg 1 tab oral OD','Fluconazole','200 mg','OD','28'])assert.ok(text.includes(part),part);assert.doesNotMatch(text,/TMX\/SMP|N\/A|None specified|The patient is receiving the following medications:/);assert.ok(!visibleFields(doc).includes('oi.tablets'));
+ const text=output(doc);for(const part of ['TDF/3TC/DTG','1 tablet once daily at 09:30','Opportunistic infection prophylaxis','TMP/SMX 80/400 mg 1 tab oral OD','Fluconazole','200 mg','OD','28'])assert.ok(text.includes(part),part);assert.doesNotMatch(text,/TMX\/SMP|N\/A|None specified|The patient is receiving the following medications:/);assert.ok(!visibleFields(doc).includes('oi.tablets'));assert.ok(!visibleFields(doc).includes('oi.details'));
 });
 for(const language of ['th','en'])test(`ART frequency survives entering or clearing administration time: ${language}`,()=>{
  for(const time of ['','2000','']){
@@ -194,13 +195,18 @@ test('TPT status is required and completion is never inferred from a start date'
  assert.ok(output(make('referral','th',{'tpt.ongoing.start':'09/2568'},['tptOngoing'])).includes('อยู่ระหว่างได้รับ TPT'));
 });
 for(const language of ['th','en'])test(`financial assistance remains optional, editable and before the closing: ${language}`,()=>{
- const doc=make('referral',language,{},['admission','financial']);const text=output(doc);assert.ok(text.includes(FINANCIAL[language==='th'?0:1]));assert.ok(text.indexOf(FINANCIAL[language==='th'?0:1])<text.indexOf(language==='th'?'ขอแสดงความนับถือ':'Yours faithfully')); assert.doesNotMatch(text,/funding has been approved|cannot afford|destitute|qualifies/);
- const node=section(doc,'financial');node.content[0].content=[{type:'text',text:'Clinician-edited request.'}];assert.match(output(doc),/Clinician-edited request/);walk(doc,parent=>{if(parent.content)parent.content=parent.content.filter(n=>n.type!=='clinicalSection'||n.attrs.id!=='financial');});assert.doesNotMatch(output(doc),/Clinician-edited request|financial assistance/);
+ const index=language==='th'?0:1,combined=`${FINANCIAL[index]} ${CONTACT[index]}`;
+ const doc=make('referral',language,{},['admission','financial']);const text=output(doc);
+ assert.ok(text.includes(combined));assert.equal(text.split(CONTACT[index]).length-1,1);
+ assert.ok(text.indexOf(FINANCIAL[index])<text.indexOf(language==='th'?'ขอแสดงความนับถือ':'Yours faithfully')); assert.doesNotMatch(text,/funding has been approved|cannot afford|destitute|qualifies/);
+ const node=section(doc,'financial');node.content[0].content=[{type:'text',text:'Clinician-edited request.'}];assert.match(output(doc),/Clinician-edited request/);
+ walk(doc,parent=>{if(parent.content)parent.content=parent.content.filter(n=>n.type!=='clinicalSection'||n.attrs.id!=='financial');});sessionOf(doc).activeSections=sessionOf(doc).activeSections.filter(id=>id!=='financial');
+ const without=output(doc);assert.doesNotMatch(without,/Clinician-edited request|financial assistance/);assert.equal(without.split(CONTACT[index]).length-1,1);
 });
 test('Thai PDF body wraps at words without changing prose, formatting or session data',()=>{
- const doc=make('referral','th',{},['financial']),request=section(doc,'financial');
- request.content[0].content[0].marks.push({type:'bold'},{type:'textStyle',attrs:{fontSize:'14pt'}});
- const before=JSON.stringify(doc),paragraph=toPdf(doc).find(n=>pdfText(n)===FINANCIAL[0]);
+ const doc=make('referral','th',{},['financial']),request=section(doc,'financial'),combined=`${FINANCIAL[0]} ${CONTACT[0]}`;
+ for(const child of request.content[0].content)if(child.type==='text')child.marks.push({type:'bold'},{type:'textStyle',attrs:{fontSize:'14pt'}});
+ const before=JSON.stringify(doc),paragraph=toPdf(doc).find(n=>pdfText(n)===combined);
  assert.ok(paragraph);assert.equal(JSON.stringify(doc),before);
  const thaiRuns=paragraph.text.filter(run=>/[\u0E00-\u0E7F]/.test(run.text));
  assert.ok(thaiRuns.length>20);for(const run of thaiRuns){assert.equal(run.bold,true);assert.equal(run.fontSize,14);assert.equal([...new Intl.Segmenter('th',{granularity:'word'}).segment(run.text)].length,1);}
@@ -308,7 +314,7 @@ test('date entry limits and generic identification preserve exact and partial-da
 test('template group spacing survives PDF export without changing compact bullets or signing space',()=>{
  const doc=make('referral','en',{'hiv.napId':'1234567890'},['hiv','admission','financial']),pdf=toPdf(doc);
  const summary=pdf.find(node=>pdfText(node)==='Clinical Summary and Treatment History');assert.equal(summary.margin[1],8);
- const financial=pdf.find(node=>pdfText(node)===FINANCIAL[1]);assert.equal(financial.margin[1],8);
+ const financial=pdf.find(node=>pdfText(node)===`${FINANCIAL[1]} ${CONTACT[1]}`);assert.equal(financial.margin[1],8);assert.ok(!pdf.some(node=>pdfText(node)===CONTACT[1]));
  const patient=pdf.find(node=>pdfText(node).startsWith('Full name:'));assert.equal(patient.margin[1],8);
  assert.equal(pdf.find(node=>node.ul).margin[3],2);assert.ok(pdf.find(node=>node.unbreakable).stack.some(node=>node.margin?.[3]===44));
 });
@@ -324,15 +330,15 @@ test('patient identification groups demographics and IDs in three compact paragr
   assert.deepEqual(rows[2],['patient.identificationNumber','patient.passport']);
  }
 });
-test('flexible OI prophylaxis uses TMP/SMX terminology and has no hardcoded tablet field',()=>{
+test('flexible OI prophylaxis uses editable plain TMP/SMX text without restricted fields or automatic directions',()=>{
  for(const language of ['th','en']){
-  const doc=make('referral',language,{'oi.details':'TMP/SMX 80/400 mg 1 tab oral OD\nFluconazole 400 mg 1 tab oral weekly'},['oi']);
+  const doc=make('referral',language,{},['oi']);setOi(doc,'TMP/SMX 80/400 mg 1 tab oral OD and Fluconazole 400 mg 1 tab oral weekly');
   const text=output(doc),fields=visibleFields(doc);
   assert.ok(text.includes(language==='th'?'ยาป้องกันการติดเชื้อฉวยโอกาส (OI prophylaxis)':'Opportunistic infection prophylaxis'));
   assert.ok(!text.includes(language==='th'?'ผู้ป่วยได้รับยาดังต่อไปนี้':'The patient is receiving the following medications:'));
-  assert.ok(text.includes('TMP/SMX 80/400 mg 1 tab oral OD'));assert.ok(text.includes('Fluconazole 400 mg 1 tab oral weekly'));
-  assert.doesNotMatch(text,/TMX\/SMP|Other prophylaxis:|การป้องกันอื่น/);assert.ok(!fields.includes('oi.tablets'));
-  sessionOf(doc).omitted.push('oi.details');assert.doesNotMatch(output(doc),/TMP\/SMX 80\/400 mg/);
+  assert.ok(text.includes('TMP/SMX 80/400 mg 1 tab oral OD and Fluconazole 400 mg 1 tab oral weekly'));
+  assert.doesNotMatch(text,/TMX\/SMP|Other prophylaxis:|การป้องกันอื่น/);assert.ok(!fields.includes('oi.tablets'));assert.ok(!fields.includes('oi.details'));
+  setOi(doc,'');assert.doesNotMatch(output(doc),/Opportunistic infection prophylaxis|ยาป้องกันการติดเชื้อฉวยโอกาส|TMP\/SMX 80\/400 mg/);
  }
 });
 test('the field registry covers every template offering a whole block',()=>{
@@ -382,7 +388,7 @@ test('certificate wording uses the sample, preserves diagnoses and expands tuber
  assert.doesNotMatch(output(make('medical')),/was examined|attended|received treatment/);
 });
 test('partial dates keep grammatical precision and singular quantities are natural',()=>{
- const doc=make('referral','en',{'hiv.diagnosed':'2020','hiv.artStart':'03/2020','hiv.initialCD4':'325','hiv.initialCD4Date':'2026','oi.details':'TMP/SMX 1 tablet once daily','pickup.date':'','pickup.days':'1'},['hiv','oi','pickup']);
+ const doc=make('referral','en',{'hiv.diagnosed':'2020','hiv.artStart':'03/2020','hiv.initialCD4':'325','hiv.initialCD4Date':'2026','pickup.date':'','pickup.days':'1'},['hiv','oi','pickup']);setOi(doc,'TMP/SMX 1 tablet once daily');
  const text=output(doc);assert.match(text,/Initial diagnosis recorded in 2020/);assert.match(text,/ART commenced in Mar 2020/);assert.match(text,/measured in 2026/);assert.match(text,/1 tablet once daily/);assert.match(text,/1-day medication supply was provided\./);assert.match(text,/The patient received a 1-day antiretroviral medication supply\./);assert.doesNotMatch(text,/on 2020|01\/03\/2020|1 tablets|1 days/);
  assert.equal(normalise('patient.age',0,'en'),'0');
 });

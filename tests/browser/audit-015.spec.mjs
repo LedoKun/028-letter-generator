@@ -84,7 +84,7 @@ async function open(page, options = {}) {
   await page.route('**/api/v1/patient-data-status', route => route.fulfill({ json: { enabled: true } }));
   await page.route('**/api/v1/letter-data', route => route.fulfill({ json: options.data || snapshot(options) }));
   await page.goto(options.path || '/referral/');
-  await expect(page.locator('.tiptap')).toBeFocused();
+  await expect(page.getByLabel('Patient HN')).toBeFocused();
 }
 
 async function importByEnter(page, hn = '1234/65-28') {
@@ -231,7 +231,7 @@ test('RPR documented titer is preserved without duplication and Syphilis Ab is n
   await second.addInitScript(() => localStorage.setItem('documentLanguage', 'en'));
   await second.clock.install({ time: new Date('2026-10-10T03:00:00Z') });
   await second.goto('/referral/');
-  await expect(second.locator('.tiptap')).toBeFocused();
+  await expect(second.getByLabel('Patient HN')).toBeFocused();
   await importByEnter(second);
   const perField = await second.evaluate(() => clinical.editor.state.doc.firstChild.attrs.values['rpr.result']);
   expect(perField).toBeUndefined();

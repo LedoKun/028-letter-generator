@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDocument, buildSection, SECTIONS, sectionDefaults } from '../public/editor/templates.mjs';
+import { createDocument, buildSection, SECTIONS, sectionDefaults, OI_DEFAULT } from '../public/editor/templates.mjs';
 import { hydrate, sessionOf, walk, recalculate } from '../public/editor/model.mjs';
 import { toPdf } from '../public/editor/pdf.mjs';
 globalThis.window = {};
@@ -33,25 +33,32 @@ function section(doc, id) {
   walk(doc, node => { if (node.type === 'clinicalSection' && node.attrs.id === id) found = node; });
   return found;
 }
+function oiParagraph(doc) {
+  const outer = section(doc, 'oi').content[0];
+  const nested = outer.content[0].content.find(child => child.type === 'bulletList');
+  return nested?.content?.[0]?.content?.[0];
+}
 function nestOi(doc, value) {
   const hiv = section(doc, 'hiv');
   const index = hiv.content.findIndex(node => node.type === 'insertionPoint' && node.attrs.id === 'hiv.optional');
   hiv.content.splice(index, 0, buildSection('oi', sessionOf(doc).language));
   const s = sessionOf(doc);
-  if (value !== undefined) s.values['oi.details'] = { value, status: 'default' };
+  if (value !== undefined) {
+    const nested = hiv.content.find(node => node.type === 'clinicalSection' && node.attrs.id === 'oi');
+    let paragraph;
+    walk(nested, node => { if (node.type === 'paragraph' && node.content?.some(child => child.type === 'field')) paragraph = node; });
+    const target = paragraph || oiParagraph(doc);
+    if (target) target.content = value ? [{ type: 'text', text: value }] : [];
+  }
   s.activeSections.push('oi');
 }
 
 test('OI prophylaxis default is editable TMP/SMX 80/400 mg with no automatic directions or quantity', () => {
   for (const language of ['th', 'en']) {
-    assert.deepEqual(sectionDefaults('oi', language), { 'oi.details': 'TMP/SMX 80/400 mg' });
-    const oi = buildSection('oi', language), fields = [], nestedLists = [];
-    walk(oi, node => {
-      if (node.type === 'field') fields.push(node.attrs.id);
-      if (node.type === 'bulletList') nestedLists.push(node);
-    });
-    assert.deepEqual(fields, ['oi.details']);
-    assert.ok(!fields.includes('oi.tablets'));
+    assert.deepEqual(sectionDefaults('oi', language), {});
+    const oi = buildSection('oi', language), fields = [];
+    walk(oi, node => { if (node.type === 'field') fields.push(node.attrs.id); });
+    assert.deepEqual(fields, []);
     const outer = oi.content[0];
     assert.equal(outer.type, 'bulletList');
     assert.equal(outer.content.length, 1);
@@ -64,9 +71,11 @@ test('OI prophylaxis default is editable TMP/SMX 80/400 mg with no automatic dir
     assert.ok(nested, 'OI medication bullet must be nested under the OI prophylaxis bullet');
     assert.equal(nested.content.length, 1);
     assert.equal(nested.content[0].type, 'listItem');
-    const defaultValue = sectionDefaults('oi', language)['oi.details'];
-    assert.equal(defaultValue, 'TMP/SMX 80/400 mg');
-    assert.doesNotMatch(defaultValue, /tablet|capsule|daily|weekly|\bOD\b|oral|วันละ|เม็ด|แคปซูล/i);
+    const medication = nested.content[0].content[0];
+    assert.equal(medication.type, 'paragraph');
+    assert.deepEqual(medication.content, [{ type: 'text', text: OI_DEFAULT }]);
+    assert.equal(OI_DEFAULT, 'TMP/SMX 80/400 mg');
+    assert.doesNotMatch(OI_DEFAULT, /tablet|capsule|daily|weekly|\bOD\b|oral|วันละ|เม็ด|แคปซูล/i);
     assert.doesNotMatch(JSON.stringify(buildSection('oi', language)), /TMX\/SMP|oi\.tablets/);
   }
 });
@@ -122,12 +131,60 @@ test('HIV and OI PDF hierarchy keeps ART supply and OI prophylaxis as bullets wi
   }
 });
 
-test('OI prophylaxis remains optional and is omitted when its field is empty or omitted', () => {
+test('OI prophylaxis remains optional and is omitted when its medication text is empty or the section is removed', () => {
   const doc = make('referral', 'en', { 'pickup.date': '09/10/2026', 'pickup.days': '30' }, ['hiv']);
   nestOi(doc, '');
   assert.doesNotMatch(output(doc), /Opportunistic infection prophylaxis|TMP\/SMX/);
   const value = make('referral', 'th', { 'pickup.date': '09/10/2026', 'pickup.days': '30' }, ['hiv']);
-  nestOi(value, 'TMP/SMX 80/400 mg');
-  sessionOf(value).omitted.push('oi.details');
+  nestOi(value, OI_DEFAULT);
+  assert.match(output(value), /TMP\/SMX 80\/400 mg/);
+  const hiv = section(value, 'hiv');
+  hiv.content = hiv.content.filter(node => !(node.type === 'clinicalSection' && node.attrs.id === 'oi'));
+  sessionOf(value).activeSections = sessionOf(value).activeSections.filter(id => id !== 'oi');
   assert.doesNotMatch(output(value), /ยาป้องกันการติดเชื้อฉวยโอกาส|TMP\/SMX/);
+});
+
+test('legacy custom-template oi.details fields convert to editable plain text while preserving entered wording', () => {
+  const doc = make('referral', 'en', { 'pickup.date': '09/10/2026', 'pickup.days': '30' }, ['hiv']);
+  const hiv = section(doc, 'hiv');
+  const index = hiv.content.findIndex(node => node.type === 'insertionPoint' && node.attrs.id === 'hiv.optional');
+  const legacy = {
+    type: 'clinicalSection', attrs: { id: 'oi' },
+    content: [{
+      type: 'bulletList',
+      content: [{
+        type: 'listItem',
+        content: [
+          { type: 'paragraph', content: [{ type: 'text', text: SECTIONS.oi.labels[1], marks: [{ type: 'bold' }] }] },
+          {
+            type: 'bulletList',
+            content: [{
+              type: 'listItem',
+              content: [{
+                type: 'paragraph',
+                content: [{
+                  type: 'phrase', attrs: { guard: ['oi.details'], condition: null, printCondition: null },
+                  content: [{ type: 'field', attrs: { id: 'oi.details' }, content: [{ type: 'text', text: 'TMP/SMX 80/400 mg 2 tabs oral OD', marks: [{ type: 'bold' }] }] }],
+                }],
+              }],
+            }],
+          },
+        ],
+      }],
+    }],
+  };
+  hiv.content.splice(index, 0, legacy);
+  sessionOf(doc).activeSections.push('oi');
+  const hydrated = hydrate(doc), fields = []; let text = '';
+  walk(hydrated, node => { if (node.type === 'field') fields.push(node.attrs.id); if (node.type === 'text') text += node.text || ''; });
+  assert.ok(!fields.includes('oi.details'));
+  assert.ok(text.includes('TMP/SMX 80/400 mg 2 tabs oral OD'));
+  assert.match(output(hydrated), /TMP\/SMX 80\/400 mg 2 tabs oral OD/);
+  const emptyLegacy = structuredClone(legacy);
+  walk(emptyLegacy, node => { if (node.type === 'field') node.content = []; });
+  const emptyDoc = make('referral', 'en', {}, ['hiv']);
+  const emptyHiv = section(emptyDoc, 'hiv');
+  emptyHiv.content.splice(emptyHiv.content.findIndex(node => node.type === 'insertionPoint' && node.attrs.id === 'hiv.optional'), 0, emptyLegacy);
+  sessionOf(emptyDoc).activeSections.push('oi');
+  assert.match(output(hydrate(emptyDoc)), /TMP\/SMX 80\/400 mg/);
 });

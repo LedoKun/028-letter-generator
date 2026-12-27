@@ -19,7 +19,7 @@ export function cleanClipboardSlice(slice){
  return new Slice(content,Math.min(slice.openStart,limits.openStart),Math.min(slice.openEnd,limits.openEnd));
 }
 import { canSplit } from '@tiptap/pm/transform';
-export const SessionData=Node.create({name:'sessionData',atom:true,selectable:false,addAttributes(){return {template:{default:'referral'},templateKey:{default:null},language:{default:'th'},values:{default:{}},archives:{default:{}},fieldArchives:{default:{}},omitted:{default:[]},activeSections:{default:[]},availableFields:{default:[]},converted:{default:[]}};},renderHTML(){return ['span',{hidden:true,contenteditable:'false','data-session':''}];}});
+export const SessionData=Node.create({name:'sessionData',atom:true,selectable:false,addAttributes(){return {template:{default:'referral'},templateKey:{default:null},preset:{default:null},language:{default:'th'},values:{default:{}},archives:{default:{}},fieldArchives:{default:{}},omitted:{default:[]},activeSections:{default:[]},availableFields:{default:[]},converted:{default:[]}};},renderHTML(){return ['span',{hidden:true,contenteditable:'false','data-session':''}];}});
 export const TemplateText=Mark.create({name:'templateText',inclusive:false,addAttributes(){return {th:{default:''},en:{default:''},summaryTh:{default:null},summaryEn:{default:null},historyTh:{default:null},historyEn:{default:null},examTh:{default:null},doctorId:{default:null},withoutTitleEn:{default:null},dateId:{default:null},partialTh:{default:null},partialEn:{default:null},countId:{default:null},singularEn:{default:null},idTypeSource:{default:null}};},renderHTML(){return ['span',{},0];}});
 export const LocalizedSuffix=Node.create({
  name:'localizedSuffix',group:'inline',inline:true,atom:true,

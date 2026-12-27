@@ -6,7 +6,7 @@ export const TEMPLATE_LIMIT = 16 * 1024 * 1024;
 const CONDITION_OPERATORS = new Set([
   'equals','notEquals','contains','notContains','fieldEmpty','referralChoices','customReferral',
   'empty','notEmpty','percentOnly','cd4SameDate','cd4SeparatePercentDate','latestCd4SameDate',
-  'latestCd4SeparatePercentDate','hasClinical','treatmentHistory','documentedExamination','oneOfSections','manualWithoutUnit',
+  'latestCd4SeparatePercentDate','hasClinical','treatmentHistory','documentedExamination','oneOfSections','noneOfSections','manualWithoutUnit',
 ]);
 
 function database() {
@@ -69,7 +69,7 @@ export async function validateTemplate(input, schema, sessionNode) {
       if (key === 'guard' && (!Array.isArray(value) || !value.every(id=>typeof id==='string'&&definition(id)))) throw invalid();
       if (['condition','printCondition'].includes(key) && (!Array.isArray(value)
         || !CONDITION_OPERATORS.has(value[0]) || value.length>3
-        || (value[0]==='oneOfSections'?!Array.isArray(value[1])||!value[1].every(item=>typeof item==='string')
+        || (['oneOfSections','noneOfSections'].includes(value[0])?!Array.isArray(value[1])||!value[1].every(item=>typeof item==='string')
           : !value.slice(1).every(item=>typeof item==='string'||typeof item==='number')))) throw invalid();
       if (key==='allowed'&&(!Array.isArray(value)||!value.every(item=>typeof item==='string')))throw invalid();
       if (['id','kind','hint','section','role','th','en','value'].includes(key)&&typeof value!=='string')throw invalid();
@@ -82,7 +82,7 @@ export async function validateTemplate(input, schema, sessionNode) {
       if (key === 'style' && value !== '') throw invalid();
     }
     if (node.type === 'field'){
-      if (typeof attrs.id !== 'string' || !definition(attrs.id) || node.content?.length) throw invalid();
+      if (typeof attrs.id !== 'string' || !definition(attrs.id) || (node.content?.length && attrs.id !== 'oi.details')) throw invalid();
       for(const key of ['occurrence','hidden','required','status','error'])delete attrs[key];
     }
     if (node.type === 'picture'){
@@ -106,7 +106,7 @@ export async function validateTemplate(input, schema, sessionNode) {
       return mark;
     });
     return {type:node.type,attrs,...(marks?{marks}:{}),...(node.type==='text'?{text:node.text}:{}),
-      ...(node.content&&node.type!=='field'?{content:await Promise.all(node.content.map(child=>clean(child,depth+1)))}:{})};
+      ...(node.content&&(node.type!=='field'||attrs.id==='oi.details')?{content:await Promise.all(node.content.map(child=>clean(child,depth+1)))}:{})};
   };
   const content = await Promise.all(input.document.content.map(node=>clean(node)));
   schema.nodeFromJSON({type:'doc',content:[sessionNode,...content]}).check();

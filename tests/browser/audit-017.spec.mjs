@@ -47,7 +47,7 @@ async function open(page, options = {}) {
     await page.route('**/api/v1/letter-data', route => route.fulfill({ json: options.patient }));
   }
   await page.goto(options.path || '/referral/');
-  await expect(page.locator('.tiptap')).toBeFocused();
+  if (options.patient) await expect(page.getByLabel('Patient HN')).toBeFocused();else await expect(page.locator('.tiptap')).toBeFocused();
   await page.waitForFunction(() => window.clinical && clinical.editor && clinical.layout.stable);
 }
 
@@ -140,8 +140,7 @@ for (const language of ['th', 'en']) {
     const oi = page.locator('.tiptap [data-section-id="hiv"] [data-section-id="oi"]');
     const oiLabel = language === 'th' ? 'ยาป้องกันการติดเชื้อฉวยโอกาส (OI prophylaxis)' : 'Opportunistic infection prophylaxis';
     await expect(oi.locator(':scope > ul > li').first()).toContainText(oiLabel);
-    const detail = page.locator('.tiptap [data-field-id="oi.details"]');
-    await expect(detail.locator('.field-content')).toHaveText('TMP/SMX 80/400 mg');
+    await expect(oi.locator('[data-field-id="oi.details"]')).toHaveCount(0);
     const nested = oi.locator('ul ul > li');
     await expect(nested).toHaveCount(1);
     await expect(nested.first()).toContainText('TMP/SMX 80/400 mg');
@@ -149,31 +148,20 @@ for (const language of ['th', 'en']) {
     expect(oiText).not.toMatch(/tablet|capsule|daily|weekly|\bOD\b|oral|วันละ|เม็ด|แคปซูล/i);
     expect(oiText).not.toMatch(/TMX\/SMP/);
 
-    if (browserName === 'firefox') {
-      await detail.locator('.field-content').click();
-      let reached = false;
-      for (let step = 0; step < 6; step++) {
-        const state = await page.evaluate(() => { const selection = clinical.editor.state.selection; let listItem = false; for (let depth = selection.$from.depth; depth > 0; depth--) if (selection.$from.node(depth).type.name === 'listItem') { listItem = true; break; } return { parent: selection.$from.parent.type.name, listItem }; });
-        if (state.parent === 'paragraph' && state.listItem) { reached = true; break; }
-        await page.keyboard.press('ArrowRight');
-      }
-      expect(reached).toBe(true);
-    } else {
-      await detail.locator('.field-content').click();
-      const paragraph = oi.locator('ul ul > li > p').first();
-      const box = await paragraph.boundingBox();
-      await page.mouse.click(box.x + box.width - 2, box.y + box.height / 2);
-    }
+    await nested.first().locator('p').click();
+    await page.keyboard.press('End');
+    await page.keyboard.insertText(' 2 tabs oral OD');
     await page.keyboard.press('Enter');
     await page.keyboard.insertText('Fluconazole 400 mg 1 tab oral weekly');
     await expect(oi.locator('ul ul > li')).toHaveCount(2);
+    await expect(oi.locator('ul ul > li').nth(0)).toContainText('TMP/SMX 80/400 mg 2 tabs oral OD');
     await expect(oi.locator('ul ul > li').nth(1)).toContainText('Fluconazole 400 mg 1 tab oral weekly');
     const pdf = await page.evaluate(() => {
       const flatten = value => Array.isArray(value) ? value.map(flatten).join('') : !value || typeof value !== 'object' ? '' : (typeof value.text === 'string' ? value.text : flatten(value.text)) + flatten(value.stack) + flatten(value.ul) + flatten(value.ol);
       return flatten(clinical.payload().payload.content);
     });
     expect(pdf).toContain(oiLabel);
-    expect(pdf).toContain('TMP/SMX 80/400 mg');
+    expect(pdf).toContain('TMP/SMX 80/400 mg 2 tabs oral OD');
     expect(pdf).toContain('Fluconazole 400 mg 1 tab oral weekly');
     expect(pdf).toContain(language === 'th' ? 'ผู้ป่วยรับยาต้านไวรัสครั้งล่าสุดเมื่อวันที่ 10 ต.ค. 2569 โดยได้รับยาเพียงพอสำหรับ 60 วัน' : 'The patient last collected antiretroviral medication on 10 Oct 2026 and received a 60-day supply.');
 
