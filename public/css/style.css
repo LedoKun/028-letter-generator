@@ -1938,21 +1938,6 @@
   font-size: 16px;
   line-height: 1;
 }
-.editor-toolbar button,.editor-toolbar select,.editor-toolbar input:not([type=range]) {
-  font-family: 'Sarabun',sans-serif;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: normal;
-  box-sizing: border-box;
-  vertical-align: middle;
-}
-.editor-toolbar button,.editor-toolbar select {
-  height: 36px;
-  min-height: 36px;
-}
-.editor-toolbar select {
-  padding: 0 9px;
-}
 .main-left {
   gap: 8px;
 }
@@ -1970,19 +1955,12 @@
   min-width: 0;
 }
 .template-mode-status {
-  font-size: 13px;
   font-weight: 600;
   color: #173f4b;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 300px;
-}
-.template-mode-bar button {
-  height: 36px;
-  min-height: 36px;
-  padding: 0 9px;
-  font-size: 13px;
 }
 .template-context {
   margin: 0 0 8px;
@@ -2064,12 +2042,12 @@
   font-size: 11px;
   color: #65818c;
 }
-.editor-dropdown label {
+.editor-dropdown .template-name-field {
   display: grid;
   gap: 4px;
   font-size: 12px;
 }
-.editor-dropdown input:not([type=checkbox]) {
+.editor-dropdown .template-name-field input {
   width: 100%;
   border: 1px solid #b6cbd3;
   border-radius: 6px;
@@ -2080,13 +2058,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
-}
-.reference-dialog .patient-reference-results h3 {
-  margin: 5px 0 2px;
-  font-size: 13px;
 }
 .reference-dialog .patient-reference-results section + section {
   margin-top: 6px;

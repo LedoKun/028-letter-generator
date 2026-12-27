@@ -145,7 +145,7 @@ function openTemplatesMenu(trigger){
  const wrap=fn=>()=>{document.querySelector('.editor-dropdown')?.close(false);fn();};
  if(templateMode){
   const content=[
-   el('label',{},['Template name',el('input',{value:templateMode.name,maxlength:100,oninput:event=>{templateMode.name=event.target.value;const status=document.querySelector('.template-mode-status');if(status)status.textContent=`Editing template: ${templateMode.name}`;}})]),
+   el('label',{class:'template-name-field'},['Template name',el('input',{value:templateMode.name,maxlength:100,oninput:event=>{templateMode.name=event.target.value;const status=document.querySelector('.template-mode-status');if(status)status.textContent=`Editing template: ${templateMode.name}`;}})]),
    el('p',{class:'template-menu-hint'},'Built-in defaults stay unchanged. Saving creates an independent custom template in this browser.'),
   ];
   dropdown('Templates',content,[],trigger);

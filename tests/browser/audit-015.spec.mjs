@@ -102,30 +102,28 @@ const pdfText = page => page.evaluate(() => {
   return text(clinical.payload().payload.content);
 });
 
-test('toolbar controls share computed typography, dimensions and grouping', async ({ page }) => {
+test('toolbar preserves readable Audit 014 typography, matching selectors and responsive grouping', async ({ page }) => {
   await open(page);
   const styles = await page.evaluate(() => {
-    const selectors = [
-      '[aria-label="Document template"]', '[aria-label="Letter language"]', '[data-templates]',
-      '[data-patient-fetch]', '[data-patient-refresh]', '[data-patient-labs]', '[data-patient-meds]',
-      'select[aria-label="Formatting"]', 'select[aria-label="Font size"]', 'select[aria-label="Editor view"]',
-    ];
-    const keys = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'height', 'padding', 'boxSizing', 'verticalAlign'];
-    return selectors.map(selector => {
+    const selectors = {
+      documentTemplate: '[aria-label="Document template"]', letterLanguage: '[aria-label="Letter language"]', templates: '[data-templates]',
+      fetch: '[data-patient-fetch]', refresh: '[data-patient-refresh]', labs: '[data-patient-labs]', medications: '[data-patient-meds]',
+      formatting: 'select[aria-label="Formatting"]', fontSize: 'select[aria-label="Font size"]', editorView: 'select[aria-label="Editor view"]',
+    };
+    const keys = ['fontFamily', 'fontSize', 'fontWeight', 'height', 'boxSizing'];
+    return Object.fromEntries(Object.entries(selectors).map(([name, selector]) => {
       const node = document.querySelector(selector);
       const style = getComputedStyle(node);
-      const rect = node.getBoundingClientRect();
-      return { selector, width: rect.width, styles: Object.fromEntries(keys.map(key => [key, style[key]])) };
-    });
+      return [name, { width: node.getBoundingClientRect().width, ...Object.fromEntries(keys.map(key => [key, style[key]])) }];
+    }));
   });
-  const baseline = styles[0].styles;
-  for (const entry of styles) {
-    expect(entry.styles, entry.selector).toEqual(baseline);
-    expect(entry.styles.fontSize).toBe('13px');
-    expect(entry.styles.height).toBe('36px');
-    expect(entry.styles.fontWeight).toBe('400');
+  for (const name of ['documentTemplate', 'letterLanguage', 'templates', 'fetch', 'refresh', 'labs', 'medications']) {
+    expect(styles[name], name).toMatchObject({ fontFamily: 'Sarabun, sans-serif', fontSize: '15px', fontWeight: '400', height: '36px', boxSizing: 'border-box' });
   }
-  expect(styles[0].width).toBeCloseTo(styles[1].width, 0);
+  expect(styles.letterLanguage).toEqual(styles.documentTemplate);
+  for (const name of ['formatting', 'fontSize', 'editorView']) {
+    expect(styles[name], name).toMatchObject({ fontFamily: 'Sarabun, sans-serif', fontSize: '13px', fontWeight: '400', height: '36px', boxSizing: 'border-box' });
+  }
   expect(await page.locator('#toolbar .toolbar-separator').count()).toBeGreaterThanOrEqual(3);
   const layout = await page.evaluate(() => {
     const brand = document.querySelector('.toolbar-brand').getBoundingClientRect();
@@ -146,6 +144,31 @@ test('toolbar controls share computed typography, dimensions and grouping', asyn
   expect(layout.firstRow).toBeLessThan(12);
   expect(layout.secondRow).toBeLessThan(12);
   expect(layout.overflow).toBe(false);
+});
+
+test('dropdown panels keep their existing layout and reference headings stay readable', async ({ page }) => {
+  await open(page);
+  await page.locator('[data-insert-toolbar]').click();
+  const menu = page.locator('.editor-dropdown');
+  await expect(menu).toBeVisible();
+  const choice = menu.locator('label.field-choice').first();
+  await expect(choice).toHaveCSS('display', 'flex');
+  await expect(choice).toHaveCSS('gap', '10px');
+  await expect(choice).toHaveCSS('font-size', '13px');
+  await expect(menu.locator('.catalogue-search')).toHaveCSS('padding', '6px 10px');
+  await page.keyboard.press('Escape');
+  await page.locator('[data-templates]').click();
+  await menu.getByRole('button', { name: 'Edit Template', exact: true }).first().click();
+  await page.locator('[data-templates]').click();
+  await expect(menu.locator('.template-name-field')).toHaveCSS('gap', '4px');
+  await expect(menu.locator('.template-name-field input')).toHaveCSS('padding', '7px 9px');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await importByEnter(page);
+  await page.getByRole('button', { name: 'Labs', exact: true }).click();
+  const labs = page.getByRole('dialog', { name: 'Laboratory Observations' });
+  await expect(labs.locator('.patient-reference-results h3').first()).toHaveCSS('font-size', '15px');
+  await expect(labs.locator('.reference-list .field-choice').first()).toHaveCSS('padding', '4px');
 });
 
 test('all existing clinical laboratory fields populate from authoritative PatientData output including late-inserted modules', async ({ page }) => {
