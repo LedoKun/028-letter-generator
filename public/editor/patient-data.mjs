@@ -41,16 +41,22 @@ function selectedEntry(entry) {
   return Object.keys(out).length ? out : undefined;
 }
 
-function cumulativeData(input) {
-  if (input == null) return { dates: [], rows: [] };
+function cumulativeData(input, validResultIds) {
+  if (input == null) return { data: { dates: [], rows: [] }, dropped: false };
   if (typeof input !== 'object' || Array.isArray(input)
-    || !Array.isArray(input.dates) || !input.dates.every(isoDate)
-    || !Array.isArray(input.rows)) {
-    throw new Error('Invalid cumulative laboratory data');
+    || !Array.isArray(input.dates) || !Array.isArray(input.rows)) {
+    return { data: { dates: [], rows: [] }, dropped: true };
   }
-  const dateSet = new Set(input.dates);
+  let dropped = false;
+  const dates = [], validDates = new Set();
+  for (const date of input.dates) {
+    if (!isoDate(date)) { dropped = true; continue; }
+    dates.push(date);
+    validDates.add(date);
+  }
   const optionalNumber = value => value == null || (Number.isInteger(value) && value >= 0 && value <= 1_000_000);
-  const rows = input.rows.map(row => {
+  const rows = [];
+  for (const row of input.rows) {
     if (!row || typeof row !== 'object' || Array.isArray(row)
       || !text(row.id, 200) || !row.id.trim()
       || !text(row.label, 300) || !row.label.trim()
@@ -58,22 +64,27 @@ function cumulativeData(input) {
       || !optionalNumber(row.group_order) || !optionalNumber(row.report_order) || !optionalNumber(row.item_order)
       || (row.review != null && typeof row.review !== 'boolean')
       || !Array.isArray(row.observations) || !row.observations.length) {
-      throw new Error('Invalid cumulative laboratory row');
+      dropped = true;
+      continue;
     }
-    const observations = row.observations.map(item => {
+    const observations = [];
+    for (const item of row.observations) {
       if (!item || typeof item !== 'object' || Array.isArray(item)
-        || !text(item.id, 200) || !isoDate(item.date) || !dateSet.has(item.date)
-        || !text(item.value, 4096) || !item.value.trim()) {
-        throw new Error('Invalid cumulative laboratory observation');
+        || !text(item.id, 200) || !item.id.trim() || !isoDate(item.date) || !validDates.has(item.date)
+        || !text(item.value, 4096) || !item.value.trim()
+        || (validResultIds && !validResultIds.has(item.id))) {
+        dropped = true;
+        continue;
       }
-      return { id: item.id, date: item.date, value: item.value };
-    });
-    return {
+      observations.push({ id: item.id, date: item.date, value: item.value });
+    }
+    if (!observations.length) { dropped = true; continue; }
+    rows.push({
       id: row.id, label: row.label, unit: row.unit || '', reference: row.reference || '', group: row.group || '',
       review: row.review === true, observations,
-    };
-  });
-  return { dates: [...input.dates], rows };
+    });
+  }
+  return { data: { dates, rows }, dropped };
 }
 
 export function cumulativeInvestigations(cumulative) {
@@ -110,6 +121,34 @@ export function cumulativeTable(cumulative, investigationIds, selectedDates) {
   return { dates: orderedDates, rows: entries, grouped };
 }
 
+const SELECTED_CANONICAL = {
+  first_cd4: [['cd4_absolute', 'value', 'date', false], ['cd4_percent', 'percentage', 'percentage_date', true]],
+  latest_cd4: [['cd4_absolute', 'value', 'date', false], ['cd4_percent', 'percentage', 'percentage_date', true]],
+  latest_viral_load: [['viral_load', 'value', 'date', false]],
+  rpr: [['rpr', 'value', 'date', false]],
+  tpha: [['tpha', 'value', 'date', false]],
+  creatinine: [['creatinine', 'value', 'date', false]],
+  egfr: [['egfr', 'value', 'date', false]],
+  phosphate: [['phosphate', 'value', 'date', false]],
+  alt: [['alt', 'value', 'date', false]],
+  hbsag: [['hbsag', 'value', 'date', false]],
+  anti_hbs: [['anti_hbs', 'value', 'date', false]],
+  anti_hcv: [['anti_hcv', 'value', 'date', false]],
+  hcv_ag: [['hcv_ag', 'value', 'date', false]],
+  tb_afb: [['tb_afb', 'value', 'date', false]],
+  tb_xpert: [['tb_xpert', 'value', 'date', false]],
+  tb_culture: [['tb_culture', 'value', 'date', false]],
+  tb_dst: [['tb_dst', 'value', 'date', false]],
+  tb_lpa: [['tb_lpa', 'value', 'date', false]],
+  crag: [['crag', 'value', 'date', false]],
+};
+const sameLabValue = (left, right, percent) => {
+  const clean = value => String(value ?? '').trim();
+  const a = clean(left), b = clean(right);
+  if (percent) return a.replace(/%$/, '') === b.replace(/%$/, '');
+  return a === b;
+};
+
 export function validateSnapshot(raw, requestedHn) {
   const patient = raw?.patient;
   const laboratory = raw?.laboratory;
@@ -130,50 +169,173 @@ export function validateSnapshot(raw, requestedHn) {
     throw new Error('Invalid patient data');
   }
 
-  const results = laboratory.results.map(({ id, test, result, unit, date, titer_reference, reference, flag, titer_note, report_group }) => {
-    if (!text(test, 300) || !text(result, 4096) || !optionalText(unit, 100) || !isoDate(date)
-      || !optionalText(id, 200) || !optionalText(titer_reference, 100)
-      || !optionalText(reference, 300) || !optionalText(flag, 100) || !optionalText(titer_note, 1024)
-      || !optionalText(report_group, 200)) {
-      throw new Error('Invalid laboratory observation');
+  const warnings = [];
+  const addWarning = message => {
+    if (typeof message !== 'string' || message.length > 500 || !message.trim()
+      || warnings.includes(message.trim()) || warnings.length >= 20) return;
+    warnings.push(message.trim());
+  };
+  if (Array.isArray(raw.warnings)) {
+    for (const warning of raw.warnings) {
+      if (typeof warning === 'string' && warning.length <= 500) addWarning(warning);
     }
-    return { id: id || null, test, result, unit, date, titer: titer_reference, reference, flag, titerNote: titer_note, group: report_group || '' };
-  });
-  const selected = {};
-  for (const key of ['first_cd4', 'latest_cd4', ...Object.keys(LAB_FIELDS)]) {
-    const entry = selectedEntry(laboratory.selected[key]);
-    if (entry) selected[key] = entry;
   }
-  const groups = laboratory.groups.map(group => {
-    if (!group || typeof group !== 'object' || !optionalText(group.name, 200)
-      || !Number.isInteger(group.order) || group.order < 0
-      || !Array.isArray(group.ids) || !group.ids.every(id => typeof id === 'string' && id.length <= 200)) {
-      throw new Error('Invalid laboratory group');
-    }
-    return { name: group.name || '', order: group.order, ids: [...group.ids] };
-  });
-  const cumulative = cumulativeData(laboratory.cumulative);
-  const reviewRequired = laboratory.review_required.map(entry => {
-    if (!entry || typeof entry !== 'object' || !text(entry.field, 100) || !text(entry.label, 200)
-      || !text(entry.message, 500) || (entry.ids != null && (!Array.isArray(entry.ids) || !entry.ids.every(id => typeof id === 'string' && id.length <= 200)))) {
-      throw new Error('Invalid laboratory review record');
-    }
-    return { field: entry.field, label: entry.label, message: entry.message, ids: [...(entry.ids || [])] };
-  });
-  const history = medications.history.map(({ date, items }) => {
-    if (!isoDate(date) || !Array.isArray(items)) throw new Error('Invalid medication record');
-    return { date, items: items.map(({ name, quantity, instructions }) => {
-      if (!text(name, 1024) || !optionalText(quantity, 100) || !optionalText(instructions, 1024)) {
-        throw new Error('Invalid medication item');
+
+  const results = [], validResultIds = new Set(), validRefs = [], droppedRefs = [];
+  let droppedResults = 0;
+  for (const source of laboratory.results) {
+    try {
+      const { id, test, result, unit, date, titer_reference, reference, flag, titer_note, report_group, canonical_id } = source || {};
+      if (!text(test, 300) || !text(result, 4096) || !optionalText(unit, 100) || !isoDate(date)
+        || !optionalText(id, 200) || !optionalText(titer_reference, 100)
+        || !optionalText(reference, 300) || !optionalText(flag, 100) || !optionalText(titer_note, 1024)
+        || !optionalText(report_group, 200) || !optionalText(canonical_id, 100)) {
+        throw new Error('Invalid laboratory observation');
       }
-      return { name, quantity, instructions };
-    }) };
-  });
+      const row = { id: id || null, test, result, unit, date, titer: titer_reference, reference, flag, titerNote: titer_note, group: report_group || '' };
+      results.push(row);
+      if (row.id) validResultIds.add(row.id);
+      if (typeof canonical_id === 'string' && canonical_id.trim()) {
+        validRefs.push({ canonical: canonical_id.trim(), date, result, unit });
+      }
+    } catch {
+      droppedResults++;
+      if (source && typeof source === 'object' && !Array.isArray(source)) {
+        droppedRefs.push({
+          canonical: typeof source.canonical_id === 'string' ? source.canonical_id : null,
+          date: typeof source.date === 'string' ? source.date : null,
+          result: typeof source.result === 'string' ? source.result : null,
+        });
+      }
+    }
+  }
+  if (droppedResults) addWarning('Some laboratory observations could not be validated.');
+
+  const selected = {};
+  let droppedSelections = 0;
+  for (const key of ['first_cd4', 'latest_cd4', ...Object.keys(LAB_FIELDS)]) {
+    try {
+      const entry = selectedEntry(laboratory.selected[key]);
+      if (!entry) continue;
+      if (droppedResults && droppedRefs.length) {
+        for (const [canonical, valueField, dateField, percent] of SELECTED_CANONICAL[key] || []) {
+          const value = entry[valueField], date = entry[dateField];
+          if (typeof value !== 'string' || !value.trim()) continue;
+          const suspect = droppedRefs.some(ref => ref.canonical === canonical
+            && (!date || !ref.date || ref.date === date));
+          if (!suspect) continue;
+          const corroborated = validRefs.some(ref => ref.canonical === canonical
+            && (!date || ref.date === date) && sameLabValue(ref.result, value, percent));
+          if (!corroborated) {
+            delete entry[valueField];
+            delete entry[dateField];
+            if (valueField === 'value') delete entry.unit;
+            droppedSelections++;
+          }
+        }
+        if (!Object.keys(entry).length) continue;
+      }
+      selected[key] = entry;
+    } catch {
+      droppedSelections++;
+    }
+  }
+  if (droppedSelections) addWarning('Some laboratory selections could not be validated.');
+
+  const groups = [];
+  let droppedGroups = 0;
+  for (const source of laboratory.groups) {
+    try {
+      if (!source || typeof source !== 'object' || Array.isArray(source) || !optionalText(source.name, 200)
+        || !Number.isInteger(source.order) || source.order < 0
+        || !Array.isArray(source.ids) || !source.ids.every(id => typeof id === 'string' && id.length <= 200)) {
+        throw new Error('Invalid laboratory group');
+      }
+      let ids = [...source.ids];
+      if (laboratory.results.length) {
+        const filtered = ids.filter(id => validResultIds.has(id));
+        if (filtered.length !== ids.length) droppedGroups++;
+        ids = filtered;
+        if (!ids.length && source.ids.length) continue;
+      }
+      groups.push({ name: source.name || '', order: source.order, ids });
+    } catch {
+      droppedGroups++;
+    }
+  }
+  if (droppedGroups) addWarning('Some laboratory groups could not be validated.');
+
+  const { data: cumulative, dropped: droppedCumulative } = cumulativeData(
+    laboratory.cumulative, laboratory.results.length ? validResultIds : null);
+  if (droppedCumulative) addWarning('Some cumulative laboratory data could not be validated.');
+
+  const reviewRequired = [];
+  let droppedReviews = 0;
+  for (const source of laboratory.review_required) {
+    try {
+      if (!source || typeof source !== 'object' || Array.isArray(source) || !text(source.field, 100) || !text(source.label, 200)
+        || !text(source.message, 500) || (source.ids != null && (!Array.isArray(source.ids) || !source.ids.every(id => typeof id === 'string' && id.length <= 200)))) {
+        throw new Error('Invalid laboratory review record');
+      }
+      let ids = [...(source.ids || [])];
+      if (laboratory.results.length) {
+        const filtered = ids.filter(id => validResultIds.has(id));
+        if (filtered.length !== ids.length) droppedReviews++;
+        ids = filtered;
+        if (!ids.length && (source.ids || []).length) continue;
+      }
+      reviewRequired.push({ field: source.field, label: source.label, message: source.message, ids });
+    } catch {
+      droppedReviews++;
+    }
+  }
+  if (droppedReviews) addWarning('Some laboratory review records could not be validated.');
+
+  const laboratoryUsable = results.length || Object.keys(selected).length || groups.length || cumulative.rows.length || reviewRequired.length;
+  const laboratoryStatus = droppedResults || droppedSelections || droppedGroups || droppedCumulative || droppedReviews
+    ? (laboratoryUsable
+      ? (laboratory.status === 'complete' ? 'partial' : laboratory.status)
+      : (laboratory.status === 'unrequested' ? 'unrequested' : 'unavailable'))
+    : laboratory.status;
+
+  const history = [];
+  let droppedMedicationRecords = 0;
+  for (const source of medications.history) {
+    if (!source || typeof source !== 'object' || Array.isArray(source) || !isoDate(source.date) || !Array.isArray(source.items)) {
+      droppedMedicationRecords++;
+      continue;
+    }
+    const items = [];
+    for (const item of source.items) {
+      try {
+        if (!item || typeof item !== 'object' || Array.isArray(item)
+          || !text(item.name, 1024) || !item.name.trim()
+          || !optionalText(item.quantity, 100) || !optionalText(item.instructions, 1024)) {
+          throw new Error('Invalid medication item');
+        }
+        items.push({ name: item.name, quantity: item.quantity, instructions: item.instructions });
+      } catch {
+        droppedMedicationRecords++;
+      }
+    }
+    if (!items.length && source.items.length) continue;
+    history.push({ date: source.date, items });
+  }
+  if (droppedMedicationRecords) addWarning('Some medication records could not be validated.');
+  const medicationsStatus = droppedMedicationRecords
+    ? (history.length
+      ? (medications.status === 'complete' ? 'partial' : medications.status)
+      : (medications.status === 'unrequested' ? 'unrequested' : 'unavailable'))
+    : medications.status;
+
+  const status = raw.status === 'complete'
+    && [laboratoryStatus, medicationsStatus].some(value => !['complete', 'unrequested'].includes(value))
+    ? 'partial' : raw.status;
   const { hn, full_name, identification_number, date_of_birth, sex, salutation, salutation_conflict } = patient;
   return {
     patient: { hn, full_name, identification_number, date_of_birth, sex, salutation, salutation_conflict: salutation_conflict === true },
     laboratory: {
-      status: laboratory.status,
+      status: laboratoryStatus,
       scope: laboratory.scope === 'clinic_records' ? 'clinic_records' : null,
       results,
       selected,
@@ -181,8 +343,8 @@ export function validateSnapshot(raw, requestedHn) {
       review_required: reviewRequired,
       cumulative,
     },
-    medications: { status: medications.status, history },
-    status: raw.status, cached: raw.cached, retrievedAt: raw.retrieved_at,
+    medications: { status: medicationsStatus, history },
+    status, cached: raw.cached, retrievedAt: raw.retrieved_at, warnings,
   };
 }
 

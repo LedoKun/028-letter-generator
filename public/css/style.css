@@ -2151,6 +2151,12 @@
 .patient-lookup .patient-action svg {
   flex: none;
 }
+.patient-warning-indicator {
+  color: #6b4600;
+  border-color: #e2c680;
+  background: #fff8e5;
+  white-space: nowrap;
+}
 .editor-app dialog.cumulative-dialog {
   width: min(1040px,calc(100vw - 32px));
   max-height: 88vh;
