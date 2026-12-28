@@ -204,20 +204,29 @@ for (const language of ['th', 'en']) {
     });
   }
 
-  test(`HCV Referral preset is built-in, keeps four document types and saves as an independent custom template: ${language}`, async ({ page }) => {
+  test(`HCV Referral Letter preset is built-in, keeps four document types and saves as an independent custom template: ${language}`, async ({ page }, testInfo) => {
     const index = language === 'th' ? 0 : 1, combined = `${FINANCIAL[index]} ${CONTACT[index]}`;
+    const hcvPurpose = language === 'th' ? 'การดูแลรักษาการติดเชื้อ HCV' : 'HCV care and treatment';
+    const ordinaryPurpose = language === 'th' ? 'รับการรักษาต่อเนื่อง' : 'continued medical care';
     await open(page, { language });
     const selector = page.getByLabel('Document template');
+    const purpose = page.locator('.tiptap [data-field-id="referral.purposes"]');
+    const financial = page.locator('.tiptap [data-section-id="financial"]');
     await expect(selector.locator('option')).toHaveCount(4);
     expect(await selector.locator('option').allTextContents()).toEqual(['Medical Referral Letter', 'Medical Certificate', 'Medication Certificate for Travel', 'Free-form / Custom Letter']);
+    await expect(purpose.locator('.field-content')).toHaveText(ordinaryPurpose);
+    await expect(financial).toHaveCount(0);
+    await expect(page.locator('.tiptap [data-section-id="hcvActive"]')).toHaveCount(0);
     await page.getByRole('button', { name: 'Templates', exact: true }).click();
     const menu = page.locator('.editor-dropdown');
     const preset = menu.locator('[data-template-preset="hcv"]');
+    await expect(menu.getByRole('button', { name: 'HCV Referral Letter', exact: true })).toHaveCount(1);
     await expect(preset).toBeVisible();
-    await preset.getByRole('button', { name: 'HCV Referral', exact: true }).click();
+    await preset.getByRole('button', { name: 'HCV Referral Letter', exact: true }).click();
     await page.waitForFunction(() => clinical.layout.stable);
-    await expect(page.locator('.templates-trigger')).toContainText('HCV Referral');
+    await expect(page.locator('.templates-trigger')).toContainText('HCV Referral Letter');
     expect(await selector.inputValue()).toBe('referral');
+    await expect(purpose.locator('.field-content')).toHaveText(hcvPurpose);
     await expect(page.locator('.tiptap [data-section-id="hcvActive"]')).toHaveCount(1);
     await expect(page.locator('.tiptap [data-section-id="hcvActive"]')).toContainText('HCV Co-infection');
     await expect(page.locator('.tiptap [data-section-id="financial"]')).toHaveCount(1);
@@ -230,11 +239,27 @@ for (const language of ['th', 'en']) {
     expect(text.split(FINANCIAL[index]).length - 1).toBe(1);
     expect(text.split(CONTACT[index]).length - 1).toBe(1);
     expect(text).toContain(combined);
+    expect(text).toContain(hcvPurpose);
+    await page.evaluate(() => {
+      for (const [id, value] of Object.entries({ 'patient.name': 'SYNTHETIC PATIENT', 'doctor.en': 'TEST DOCTOR', 'doctor.th': 'นพ. ทดสอบ', 'doctor.license': '12345' })) clinical.setValue(id, value);
+    });
+    await page.waitForFunction(() => clinical.layout.stable);
+    await page.locator('.tiptap').screenshot({ path: testInfo.outputPath(`hcv-referral-${language}.png`) });
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Download PDF', exact: true }).click();
+    const pdf = testInfo.outputPath(`hcv-referral-${language}.pdf`);
+    await (await downloadPromise).saveAs(pdf);
+    const exported = execFileSync('pdftotext', ['-layout', pdf, '-'], { encoding: 'utf8' }).replace(/\s+/g, '');
+    expect(exported).toContain(hcvPurpose.replace(/\s+/g, ''));
+    expect(exported).toContain(combined.replace(/\s+/g, ''));
+    for (const phrase of ['HCV Co-infection', FINANCIAL[index], CONTACT[index]]) {
+      expect(exported.split(phrase.replace(/\s+/g, '')).length - 1).toBe(1);
+    }
     await page.getByRole('button', { name: 'Templates', exact: true }).click();
     const activePreset = menu.locator('[data-template-preset="hcv"]');
     await expect(activePreset).toHaveClass(/is-active/);
     await activePreset.getByRole('button', { name: 'Edit Template', exact: true }).click();
-    await expect(page.locator('.template-mode-status')).toContainText('Editing template: HCV Referral');
+    await expect(page.locator('.template-mode-status')).toContainText('Editing template: HCV Referral Letter');
     await page.evaluate(() => {
       const editor = clinical.editor;
       let position = null;
@@ -242,17 +267,17 @@ for (const language of ['th', 'en']) {
       editor.commands.insertContentAt(position, { type: 'paragraph', content: [{ type: 'text', text: 'CUSTOM HCV TEMPLATE NOTE' }] });
     });
     await page.getByRole('button', { name: 'Templates', exact: true }).click();
-    await page.getByLabel('Template name').fill('HCV Referral');
+    await page.getByLabel('Template name').fill('HCV Referral Letter');
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Save as new', exact: true }).click();
-    await expect(page.locator('.templates-trigger')).toContainText('HCV Referral');
+    await expect(page.locator('.templates-trigger')).toContainText('HCV Referral Letter');
     const stored = await page.evaluate(async () => {
       const db = await new Promise((resolve, reject) => { const request = indexedDB.open('clinical-document-templates', 1); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
       const all = await new Promise((resolve, reject) => { const transaction = db.transaction('definitions', 'readonly'), query = transaction.objectStore('definitions').getAll(); query.onsuccess = () => resolve(query.result); query.onerror = () => reject(query.error); });
       db.close();
       return all.map(record => ({ id: record.id, name: record.name, documentType: record.documentType, language: record.language }));
     });
-    const custom = stored.filter(record => record.name === 'HCV Referral');
+    const custom = stored.filter(record => record.name === 'HCV Referral Letter');
     expect(custom).toHaveLength(1);
     expect(custom[0].documentType).toBe('referral');
     expect(custom[0].language).toBe(language);
@@ -260,15 +285,35 @@ for (const language of ['th', 'en']) {
     await expect(page.locator('.tiptap')).toContainText('CUSTOM HCV TEMPLATE NOTE');
     await page.getByRole('button', { name: 'Templates', exact: true }).click();
     await expect(menu.locator('[data-template-preset="hcv"]')).toBeVisible();
-    await expect(menu.locator(`[data-template-id="${custom[0].id}"]`)).toContainText('HCV Referral');
-    await page.locator(`[data-template-id="${custom[0].id}"]`).getByRole('button', { name: 'HCV Referral', exact: true }).click();
+    await expect(menu.locator(`[data-template-id="${custom[0].id}"]`)).toContainText('HCV Referral Letter');
+    await page.locator(`[data-template-id="${custom[0].id}"]`).getByRole('button', { name: 'HCV Referral Letter', exact: true }).click();
     await expect(page.locator('.tiptap')).toContainText('CUSTOM HCV TEMPLATE NOTE');
     await page.getByRole('button', { name: 'Templates', exact: true }).click();
-    await menu.locator('[data-template-preset="hcv"]').getByRole('button', { name: 'HCV Referral', exact: true }).click();
+    await menu.locator('[data-template-preset="hcv"]').getByRole('button', { name: 'HCV Referral Letter', exact: true }).click();
     await page.waitForFunction(() => clinical.layout.stable);
     await expect(page.locator('.tiptap')).not.toContainText('CUSTOM HCV TEMPLATE NOTE');
     await expect(page.locator('.tiptap [data-section-id="hcvActive"]')).toHaveCount(1);
-    await expect(page.locator('.tiptap [data-section-id="financial"]')).toHaveCount(1);
+    await expect(financial).toHaveCount(1);
+    await removeSection(page, 'financial');
+    await purpose.click();
+    await expect(page.locator('[data-choice-value="hcvCareTreatment"]')).toBeChecked();
+    await page.locator('[data-choice-value="hcvCareTreatment"]').uncheck();
+    await page.locator('[data-choice-value="continuedCare"]').check();
+    await page.getByRole('button', { name: 'Apply selection', exact: true }).click();
+    await expect(purpose.locator('.field-content')).toHaveText(ordinaryPurpose);
+    await expect(financial).toHaveCount(0);
+    await page.getByRole('button', { name: 'Templates', exact: true }).click();
+    await preset.getByRole('button', { name: 'HCV Referral Letter', exact: true }).click();
+    await expect(purpose.locator('.field-content')).toHaveText(ordinaryPurpose);
+    await expect(financial).toHaveCount(0);
+
+    await page.reload();
+    await page.waitForFunction(() => window.clinical && clinical.editor && clinical.layout.stable);
+    await page.getByRole('button', { name: 'Templates', exact: true }).click();
+    await expect(menu.locator(`[data-template-id="${custom[0].id}"]`)).toContainText('HCV Referral Letter');
+    await preset.getByRole('button', { name: 'HCV Referral Letter', exact: true }).click();
+    await expect(purpose.locator('.field-content')).toHaveText(hcvPurpose);
+    await expect(financial.locator('p')).toHaveText(combined);
   });
 }
 

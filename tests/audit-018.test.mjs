@@ -100,12 +100,14 @@ test('free-form financial assistance combines with contact wording and remains r
   }
 });
 
-test('HCV Referral preset uses the existing referral builder with HCV Co-infection and combined financial assistance', () => {
-  assert.deepEqual(TEMPLATE_PRESETS.hcv, { id: 'hcv', name: 'HCV Referral', template: 'referral', sections: ['hcvActive', 'financial'] });
+test('HCV Referral Letter uses the existing referral builder with HCV care, HCV Co-infection and combined financial assistance', () => {
+  assert.deepEqual(TEMPLATE_PRESETS.hcv, { id: 'hcv', name: 'HCV Referral Letter', template: 'referral', purposes: ['hcvCareTreatment'], sections: ['hcvActive', 'financial'] });
   for (const language of ['th', 'en']) {
     const doc = createDocument('referral', language, {}, 'hcv'), s = sessionOf(doc);
     assert.equal(s.template, 'referral');
     assert.equal(s.preset, 'hcv');
+    assert.deepEqual(s.values['referral.purposes'], { value: ['hcvCareTreatment'], status: 'default' });
+    assert.deepEqual(sessionOf(createDocument('referral', language)).values['referral.purposes'], { value: ['continuedCare'], status: 'default' });
     assert.deepEqual(s.activeSections, ['hcvActive', 'financial', 'lab']);
     assert.equal(doc.content.filter(node => node.type === 'clinicalSection' && node.attrs.id === 'hcvActive').length, 0);
     let hcvSections = 0, financialSections = 0, hcvFields = [];
@@ -122,6 +124,7 @@ test('HCV Referral preset uses the existing referral builder with HCV Co-infecti
     doc.content[0].attrs = recalculate(s);
     const hydrated = hydrate(doc), text = output(hydrated);
     const index = language === 'th' ? 0 : 1;
+    assert.ok(text.includes(language === 'th' ? 'การดูแลรักษาการติดเชื้อ HCV' : 'HCV care and treatment'));
     assert.match(text, /HCV Co-infection/);
     assert.equal(text.split('HCV Co-infection').length - 1, 1);
     assert.ok(text.includes(`${FINANCIAL[index]} ${CONTACT[index]}`));

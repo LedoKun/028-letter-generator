@@ -14,7 +14,7 @@ export const CONTACT = [
 export const OI_DEFAULT = 'TMP/SMX 80/400 mg';
 
 export const TEMPLATE_PRESETS = {
-  hcv: { id: 'hcv', name: 'HCV Referral', template: 'referral', sections: ['hcvActive', 'financial'] },
+  hcv: { id: 'hcv', name: 'HCV Referral Letter', template: 'referral', purposes: ['hcvCareTreatment'], sections: ['hcvActive', 'financial'] },
 };
 
 export const REFERRAL_POINTS = {
@@ -478,6 +478,7 @@ export function medicationRow(kind, id, language) {
 }
 
 export function createDocument(template, language = 'th', doctor = {}, preset = null) {
+  const presetDefinition = preset ? TEMPLATE_PRESETS[preset] : null;
   const { T, R, M, B, F, P, G } = writer(language);
   const H = (th, en) => ({ type: 'heading', attrs: { level: 2, spacingBefore: 8 }, content: [T(th, en)].filter(Boolean) });
   const physician = () => ({ ...F(language === 'th' ? 'doctor.th' : 'doctor.en'), attrs: { id: language === 'th' ? 'doctor.th' : 'doctor.en', languageBound: true } });
@@ -495,7 +496,7 @@ export function createDocument(template, language = 'th', doctor = {}, preset = 
     body.push(P([G('document.addressee', [B('เรียน ', 'To '), F('document.addressee')], null, null, { th: '', en: ':' })]));
   }
   if (template === 'referral') {
-    values['referral.purposes'] = { value: ['continuedCare'], status: 'default' };
+    values['referral.purposes'] = { value: [...(presetDefinition?.purposes ?? ['continuedCare'])], status: 'default' };
     const subject = R('เรื่อง ส่งตัวผู้ป่วยเพื่อรับการตรวจวินิจฉัยและดูแลรักษาต่อ', 'Re: Patient referral for ongoing clinical assessment and management', 'เรื่อง สรุปประวัติการรักษา', 'Re: Medical summary');
     subject.marks.push({ type: 'bold' });
     body.push(
@@ -562,7 +563,6 @@ export function createDocument(template, language = 'th', doctor = {}, preset = 
     P([physician()]),
     P([G('doctor.license', [T('เลขที่ใบอนุญาตประกอบวิชาชีพเวชกรรม ', 'Medical licence number: '), F('doctor.license')])]),
   ]));
-  const presetDefinition = preset ? TEMPLATE_PRESETS[preset] : null;
   if (presetDefinition) {
     for (const sectionId of presetDefinition.sections) {
       const pointId = referralPoint(sectionId), section = buildSection(sectionId, language);
