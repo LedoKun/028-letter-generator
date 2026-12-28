@@ -71,20 +71,27 @@ test('snapshot validation accepts additive cumulative laboratory data and defaul
   assert.equal(cleaned.laboratory.cumulative.rows[0].group_order, undefined);
 });
 
-test('snapshot validation rejects malformed cumulative laboratory data', () => {
-  const invalid = mutate => {
+test('snapshot validation isolates malformed cumulative laboratory data with a warning', () => {
+  const isolate = (mutate, expectedStatus, check) => {
     const raw = snapshot();
     raw.laboratory.cumulative = cumulative();
     mutate(raw.laboratory.cumulative);
-    assert.throws(() => validateSnapshot(raw, '1234/65-28'));
+    const cleaned = validateSnapshot(raw, '1234/65-28');
+    assert.ok(cleaned.warnings.includes('Some cumulative laboratory data could not be validated.'));
+    assert.equal(cleaned.laboratory.status, expectedStatus);
+    check(cleaned.laboratory.cumulative);
   };
-  invalid(data => { data.dates = ['01/02/2026']; });
-  invalid(data => { data.rows = {}; });
-  invalid(data => { data.rows[0].id = ''; });
-  invalid(data => { data.rows[0].observations = []; });
-  invalid(data => { data.rows[0].observations[0].date = '2025-12-31'; });
-  invalid(data => { data.rows[0].observations[0].value = ''; });
-  invalid(data => { data.rows[0].review = 'yes'; });
+  isolate(data => { data.dates = ['01/02/2026']; }, 'unavailable', data => assert.deepEqual(data, { dates: [], rows: [] }));
+  isolate(data => { data.rows = {}; }, 'unavailable', data => assert.deepEqual(data, { dates: [], rows: [] }));
+  isolate(data => { data.rows[0].id = ''; }, 'partial', data => assert.equal(data.rows.length, 4));
+  isolate(data => { data.rows[0].observations = []; }, 'partial', data => assert.equal(data.rows.length, 4));
+  isolate(data => { data.rows[0].observations[0].date = '2025-12-31'; }, 'partial', data => {
+    assert.deepEqual(data.rows[0].observations, [{ id: 'cd4-1', date: '2026-01-01', value: '300' }]);
+  });
+  isolate(data => { data.rows[0].observations[0].value = ''; }, 'partial', data => {
+    assert.deepEqual(data.rows[0].observations, [{ id: 'cd4-1', date: '2026-01-01', value: '300' }]);
+  });
+  isolate(data => { data.rows[0].review = 'yes'; }, 'partial', data => assert.equal(data.rows.length, 4));
 });
 
 test('cumulative investigations keep authoritative order, identity and review flags', () => {

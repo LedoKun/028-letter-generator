@@ -108,23 +108,117 @@ test('TB and positive CrAg selections map into existing clinical fields with lan
   assert.equal(thai['crag.date'], '2026-09-02');
 });
 
-test('snapshot validation requires the authoritative laboratory contract and rejects malformed records', () => {
+test('snapshot validation keeps strict identity and structural checks', () => {
   assert.throws(() => validateSnapshot(snapshot({ patient: { hn: '1235/65-28' } }), '1234/65-28'));
+  assert.throws(() => validateSnapshot(snapshot({ identity_verified: false }), '1234/65-28'));
+  assert.throws(() => validateSnapshot(snapshot({ patient: { hn: '1234/65-28', full_name: '   ' } }), '1234/65-28'));
   const legacy = snapshot();
   delete legacy.laboratory.selected;
   assert.throws(() => validateSnapshot(legacy, '1234/65-28'));
-  const badSelected = snapshot();
-  badSelected.laboratory.selected = { alt: { value: '25', date: '20/11/2026' } };
-  assert.throws(() => validateSnapshot(badSelected, '1234/65-28'));
-  const badReview = snapshot();
-  badReview.laboratory.review_required = [{ field: 'alt', label: 'ALT' }];
-  assert.throws(() => validateSnapshot(badReview, '1234/65-28'));
-  const raw = snapshot();
-  raw.laboratory.review_required = [{ field: 'alt', label: 'ALT', message: 'Multiple ALT results share the latest date.', ids: ['lab-1', 'lab-2'] }];
-  raw.laboratory.groups = [{ name: 'Chemistry', order: 1, ids: ['lab-1'] }];
+  const malformed = snapshot();
+  malformed.medications.history = {};
+  assert.throws(() => validateSnapshot(malformed, '1234/65-28'));
+});
+
+test('snapshot validation preserves bounded warnings and isolates malformed nonessential clinical records', () => {
+  const raw = snapshot({ status: 'partial' });
+  raw.warnings = ['Existing warning.', 'Existing warning.', '', 7, 'x'.repeat(501), 'Second warning.'];
+  raw.laboratory.results = [
+    { id: 'lab-alt', test: 'ALT', result: '25', unit: 'U/L', date: '2026-11-20', canonical_id: 'alt' },
+    { id: 'lab-bad', test: 'ALT', result: null, date: '2026-11-20', canonical_id: 'alt' },
+    { id: 'lab-vl', test: 'HIV Viral Load', result: '<20', unit: 'copies/mL', date: '2026-11-20', canonical_id: 'viral_load' },
+  ];
+  raw.laboratory.selected = {
+    alt: { value: '99', date: '2026-11-20' },
+    latest_viral_load: { value: '<20', unit: 'copies/mL', date: '2026-11-20' },
+    rpr: { value: 'Reactive', date: '20/11/2026' },
+  };
+  raw.laboratory.groups = [
+    { name: 'Chemistry', order: 1, ids: ['lab-alt', 'lab-bad'] },
+    { name: 7, order: 1, ids: [] },
+  ];
+  raw.laboratory.review_required = [
+    { field: 'alt', label: 'ALT', message: 'Review the valid observation.', ids: ['lab-alt'] },
+    { field: 'alt', label: 'ALT', message: 'Review an omitted observation.', ids: ['lab-bad'] },
+    { field: 'alt', label: 'ALT' },
+  ];
+  raw.laboratory.cumulative = {
+    dates: ['2026-11-20'],
+    rows: [
+      { id: 'alt', label: 'ALT', unit: 'U/L', reference: '0–40', group: 'Chemistry', review: false, observations: [{ id: 'lab-alt', date: '2026-11-20', value: '25' }] },
+      { id: 'alt', label: 'ALT', unit: 'U/L', reference: '', group: 'Chemistry', review: false, observations: [{ id: 'lab-bad', date: '2026-11-20', value: '25' }] },
+    ],
+  };
+  raw.medications.history = [
+    { date: '2026-11-20', items: [{ name: 'SYNTHETIC MEDICATION', quantity: '30' }, { name: null }] },
+    { date: '20/11/2026', items: [{ name: 'SKIPPED DAY', quantity: '1' }] },
+    { date: '2026-10-01', items: [{ name: '' }] },
+  ];
+
   const cleaned = validateSnapshot(raw, '1234/65-28');
-  assert.equal(cleaned.laboratory.review_required[0].label, 'ALT');
-  assert.deepEqual(cleaned.laboratory.groups[0], { name: 'Chemistry', order: 1, ids: ['lab-1'] });
+  assert.deepEqual(cleaned.warnings.slice(0, 2), ['Existing warning.', 'Second warning.']);
+  assert.ok(cleaned.warnings.includes('Some laboratory observations could not be validated.'));
+  assert.ok(cleaned.warnings.includes('Some laboratory selections could not be validated.'));
+  assert.ok(cleaned.warnings.includes('Some laboratory groups could not be validated.'));
+  assert.ok(cleaned.warnings.includes('Some cumulative laboratory data could not be validated.'));
+  assert.ok(cleaned.warnings.includes('Some laboratory review records could not be validated.'));
+  assert.ok(cleaned.warnings.includes('Some medication records could not be validated.'));
+  assert.equal(cleaned.warnings.length, new Set(cleaned.warnings).size);
+  assert.ok(cleaned.warnings.every(warning => warning.length <= 500));
+
+  assert.deepEqual(cleaned.laboratory.results.map(row => row.id), ['lab-alt', 'lab-vl']);
+  assert.equal(cleaned.laboratory.status, 'partial');
+  assert.equal(cleaned.laboratory.selected.alt, undefined, 'selection referenced an invalid observation');
+  assert.deepEqual(cleaned.laboratory.selected.latest_viral_load, { value: '<20', unit: 'copies/mL', date: '2026-11-20' });
+  assert.equal(cleaned.laboratory.selected.rpr, undefined);
+  assert.deepEqual(cleaned.laboratory.groups, [{ name: 'Chemistry', order: 1, ids: ['lab-alt'] }]);
+  assert.deepEqual(cleaned.laboratory.review_required, [
+    { field: 'alt', label: 'ALT', message: 'Review the valid observation.', ids: ['lab-alt'] },
+  ]);
+  assert.deepEqual(cleaned.laboratory.cumulative, {
+    dates: ['2026-11-20'],
+    rows: [{
+      id: 'alt', label: 'ALT', unit: 'U/L', reference: '0–40', group: 'Chemistry', review: false,
+      observations: [{ id: 'lab-alt', date: '2026-11-20', value: '25' }],
+    }],
+  });
+  assert.deepEqual(cleaned.medications, {
+    status: 'partial',
+    history: [{ date: '2026-11-20', items: [{ name: 'SYNTHETIC MEDICATION', quantity: '30', instructions: undefined }] }],
+  });
+  assert.equal(cleaned.status, 'partial');
+});
+
+test('fully invalid partial sections become unavailable and cannot support selected values', () => {
+  const raw = snapshot({ status: 'partial' });
+  raw.laboratory.status = 'partial';
+  raw.laboratory.results = [
+    { id: 'lab-bad', test: 'CD4', result: null, date: '2026-11-20', canonical_id: 'cd4_absolute' },
+  ];
+  raw.laboratory.selected = {
+    latest_cd4: { value: '425', unit: 'cells/mm3', date: '2026-11-20' },
+  };
+  raw.medications.status = 'partial';
+  raw.medications.history = [{ date: '2026-11-20', items: [{ name: '' }] }];
+
+  const cleaned = validateSnapshot(raw, '1234/65-28');
+  assert.equal(cleaned.laboratory.status, 'unavailable');
+  assert.deepEqual(cleaned.laboratory.results, []);
+  assert.deepEqual(cleaned.laboratory.selected, {});
+  assert.equal(cleaned.medications.status, 'unavailable');
+  assert.deepEqual(cleaned.medications.history, []);
+  assert.equal(cleaned.status, 'partial');
+  assert.ok(cleaned.warnings.includes('Some laboratory observations could not be validated.'));
+  assert.ok(cleaned.warnings.includes('Some laboratory selections could not be validated.'));
+  assert.ok(cleaned.warnings.includes('Some medication records could not be validated.'));
+});
+
+test('responses without warnings remain compatible and default warnings to an empty list', () => {
+  const raw = snapshot();
+  delete raw.warnings;
+  const cleaned = validateSnapshot(raw, '1234/65-28');
+  assert.deepEqual(cleaned.warnings, []);
+  assert.equal(cleaned.status, 'complete');
 });
 
 test('fetchSnapshot reports an older provider without authoritative selection instead of using local rules', async () => {

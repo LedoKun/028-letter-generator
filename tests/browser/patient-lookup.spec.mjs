@@ -114,7 +114,7 @@ test('complete labs import with warnings for missing medication records, includi
   await expect(confirm.getByRole('alert')).toContainText('Some medication records could not be retrieved.');
   await confirm.getByRole('button', { name: 'Import patient' }).click();
   await expect(status).toHaveText(/^Retrieved /);
-  await expect(page.locator('.toast')).toHaveCount(0);
+  await expect(page.locator('.toast')).toContainText('Patient data partially retrieved');
   await page.evaluate(() => clinical.addSections(['hiv']));
   await expect(page.locator('.tiptap [data-field-id="hiv.latestVL"] .field-content')).toHaveText('<20');
 
