@@ -60,7 +60,7 @@ test('templates are flat, patient-free, save automatically activates and transfe
   await expect(page.getByText(/^Editing template:/)).toHaveCount(0);
   await expect(page.locator('.tiptap')).toContainText('Reusable follow-up wording');
   const select = page.getByLabel('Document template');
-  await expect(select.locator('option')).toHaveCount(4);
+  await expect(select.locator(':scope > option')).toHaveCount(4);
   await expect(select).toHaveValue('freeform');
   await expect(select.locator('option', { hasText: 'Follow-up template' })).toHaveCount(0);
   await expect(page.locator('[data-templates]')).toContainText('Follow-up template');
@@ -72,7 +72,7 @@ test('templates are flat, patient-free, save automatically activates and transfe
 
   await page.reload();
   const reloadedSelect = page.getByLabel('Document template');
-  await expect(reloadedSelect.locator('option')).toHaveCount(4);
+  await expect(reloadedSelect.locator(':scope > option')).toHaveCount(4);
   await expect(reloadedSelect.locator('option', { hasText: 'Follow-up template' })).toHaveCount(0);
   const reloadMenu = await templatesMenu(page);
   await reloadMenu.getByRole('button', { name: 'Follow-up template', exact: true }).click();
@@ -95,7 +95,7 @@ test('templates are flat, patient-free, save automatically activates and transfe
     await importPage.getByRole('button', { name: 'Import Template', exact: true }).click();
     await (await picker).setFiles({ name: 'template.json', mimeType: 'application/json', buffer: exported });
     const imported = importPage.getByLabel('Document template');
-    await expect(imported.locator('option')).toHaveCount(4);
+    await expect(imported.locator(':scope > option')).toHaveCount(4);
     await expect(imported.locator('option', { hasText: 'Follow-up template' })).toHaveCount(0);
     await importPage.getByRole('button', { name: 'Templates', exact: true }).click();
     await importPage.locator('.editor-dropdown').getByRole('button', { name: 'Follow-up template', exact: true }).click();
@@ -232,7 +232,7 @@ test('legacy template records migrate idempotently while preserving content and 
   expect(again.map(record => record.id).sort()).toEqual(stored.map(record => record.id).sort());
 
   const select = page.getByLabel('Document template');
-  await expect(select.locator('option')).toHaveCount(4);
+  await expect(select.locator(':scope > option')).toHaveCount(4);
   for (const name of ['Legacy Custom One', 'Legacy Custom Two', 'Local modified builtin']) await expect(select.locator('option', { hasText: name })).toHaveCount(0);
   const legacyMenu = await templatesMenu(page);
   await legacyMenu.getByRole('button', { name: 'Legacy Custom One', exact: true }).click();

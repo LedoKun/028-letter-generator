@@ -180,8 +180,8 @@ for (const language of ['th', 'en']) {
 test('document types stay separate from custom template names, save activates, rename preserves identity and long names use ellipsis', async ({ page }) => {
   await open(page, { path: '/free-form-letter/' });
   const selector = page.getByLabel('Document template');
-  await expect(selector.locator('option')).toHaveCount(4);
-  expect(await selector.locator('option').allTextContents()).toEqual(['Medical Referral Letter', 'Medical Certificate', 'Medication Certificate for Travel', 'Free-form / Custom Letter']);
+  await expect(selector.locator(':scope > option')).toHaveCount(4);
+  expect(await selector.locator(':scope > option').allTextContents()).toEqual(['Medical Referral Letter', 'Medical Certificate', 'Medication Certificate for Travel', 'Free-form / Custom Letter']);
   await page.getByRole('button', { name: 'Templates', exact: true }).click();
   await page.getByRole('button', { name: 'Edit Template', exact: true }).click();
   await page.evaluate(() => {
@@ -203,7 +203,7 @@ test('document types stay separate from custom template names, save activates, r
   const trigger = page.locator('[data-templates]');
   await expect(trigger).toContainText('HIV Referral');
   await expect(trigger).toHaveAttribute('aria-label', 'Templates');
-  await expect(selector.locator('option')).toHaveCount(4);
+  await expect(selector.locator(':scope > option')).toHaveCount(4);
   await expect(selector).toHaveValue('freeform');
   await expect(selector.locator('option', { hasText: 'HIV Referral' })).toHaveCount(0);
   const stored = () => page.evaluate(() => new Promise((resolve, reject) => {
@@ -268,7 +268,7 @@ test('document types stay separate from custom template names, save activates, r
   expect(metrics.boxSizing).toBe('border-box');
   expect(metrics.labelScroll).toBeGreaterThan(metrics.labelClient);
   expect(metrics.overflow).toBe(false);
-  await expect(selector.locator('option')).toHaveCount(4);
+  await expect(selector.locator(':scope > option')).toHaveCount(4);
   await selector.selectOption('medical');
   await expect(selector).toHaveValue('medical');
   await expect(trigger).toContainText('Templates');

@@ -225,6 +225,6 @@ Validation (final Audit 021 public build): `npm ci` passed; `npm audit` reported
 
 ## Audit 022 HCV Referral Letter defaults
 
-The existing built-in preset is named **HCV Referral Letter** and is available under **Medical Referral Letter**. A fresh document selects การดูแลรักษาการติดเชื้อ HCV / HCV care and treatment and starts with one HCV Co-infection module and one financial-assistance request in the combined closing paragraph. Resuming a working document preserves clinician edits, including deliberate removal of financial assistance.
+The existing built-in preset is named **HCV Referral Letter**. Its selection appears under **Referral presets** in the document selector and uses **Medical Referral Letter** as its document type. A fresh document selects การดูแลรักษาการติดเชื้อ HCV / HCV care and treatment and starts with one HCV Co-infection module and one financial-assistance request in the combined closing paragraph. Resuming a working document preserves clinician edits, including deliberate removal of financial assistance.
 
 The existing HCV preset tests cover Thai and English in Chromium and Firefox, including exported PDFs, editable choices, repeat fresh loads, unchanged ordinary referral defaults and independent custom template identities.

@@ -56,9 +56,10 @@ function defaultTemplateName(template, language = 'th') {
  return `Default ${language === 'th' ? 'Thai' : 'English'} ${label(TEMPLATE_NAMES[template], 'en')}`;
 }
 function templateSelector(){
- const {template}=sessionOf(editor.state.doc);
+ const {template,preset}=sessionOf(editor.state.doc);
  return el('select',{class:'template-selector','aria-label':'Document template',onchange:event=>navigate(event.target.value)},[
-  ...Object.entries(TEMPLATE_NAMES).map(([id,names])=>el('option',{value:id,selected:template===id},label(names,'en'))),
+  ...Object.entries(TEMPLATE_NAMES).map(([id,names])=>el('option',{value:id,selected:!preset&&template===id},label(names,'en'))),
+  el('optgroup',{label:'Referral presets'},Object.values(TEMPLATE_PRESETS).map(item=>el('option',{value:item.id,selected:preset===item.id},item.name))),
  ]);
 }
 function templateModeBar(){
@@ -71,7 +72,16 @@ function toolbarBrand(){return el('div',{class:'toolbar-brand',title:'Clinical D
 function separator(){return el('span',{class:'toolbar-separator','aria-hidden':'true'});}
 function templateAtPath(path){return Object.keys(routes).find(id=>[routes[id],routes[id].replace('index.html',''),routes[id].replace('/index.html','')].includes(path))||'referral';}
 function focusDocumentTitle(){if(!editor||templateMode)return false;const entry=fieldsInOrder(editor).find(field=>field.node.attrs.id==='document.title');if(!entry)return false;focusField(editor,entry,false);return true;}
-function navigate(template){if(!routes[template])return;history.pushState({},'',routes[template]);openTemplate(template);}
+function navigate(selection){
+ const preset=TEMPLATE_PRESETS[selection],template=preset?.template??selection;
+ if(!Object.hasOwn(routes,template))return;
+ history.pushState({preset:preset?.id??null},'',routes[template]);
+ openTemplate(template,false,null,preset?.id);
+}
+function openTemplateAtLocation(){
+ const template=templateAtPath(location.pathname),preset=history.state?.preset;
+ return openTemplate(template,false,null,TEMPLATE_PRESETS[preset]?.template===template?preset:null);
+}
 function selectControl(name,options,fn){const select=el('select',{'aria-label':name,onchange:e=>fn(e.target.value)},options.map(([value,text])=>el('option',{value},text)));return select;}
 function format(text,command,title){return button(text,()=>editor.chain().focus()[command]().run(),{title,onmousedown:e=>e.preventDefault(),'aria-label':title,'data-command':command,'aria-pressed':editor?.isActive(command.replace('toggle','').toLowerCase())||false});}
 function icon(paths){const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');for(const [key,value]of Object.entries({viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor','stroke-width':1.8,'stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':true,focusable:false}))svg.setAttribute(key,value);for(const d of paths){const path=document.createElementNS(svg.namespaceURI,'path');path.setAttribute('d',d);svg.append(path);}return svg;}
@@ -373,9 +383,9 @@ function renderToolbar(){
  if(activeHn){const input=host.querySelector('.patient-lookup input[aria-label="Patient HN"]');if(input){input.focus({preventScroll:true});try{if(activeHn.start!=null)input.setSelectionRange(activeHn.start,activeHn.end);}catch{}}}
 }
 function templateControls(){
- const {templateKey,preset}=sessionOf(editor.state.doc),active=templates.find(item=>item.id===templateKey),presetInfo=preset?TEMPLATE_PRESETS[preset]:null;
- const trigger=button('',()=>openTemplatesMenu(trigger),{class:'templates-trigger','aria-label':'Templates','aria-haspopup':'dialog',title:active?active.name:presetInfo?presetInfo.name:'Manage reusable templates','data-templates':'',onmousedown:event=>event.preventDefault()});
- trigger.append(el('span',{class:'templates-trigger-label'},active?active.name:presetInfo?presetInfo.name:'Templates'),' ▾');
+ const {templateKey}=sessionOf(editor.state.doc),active=templates.find(item=>item.id===templateKey);
+ const trigger=button('',()=>openTemplatesMenu(trigger),{class:'templates-trigger','aria-label':'Templates','aria-haspopup':'dialog',title:active?.name??'Manage reusable templates','data-templates':'',onmousedown:event=>event.preventDefault()});
+ trigger.append(el('span',{class:'templates-trigger-label'},active?.name??'Templates'),' ▾');
  return trigger;
 }
 function openTemplatesMenu(trigger,renameId=null){
@@ -404,26 +414,14 @@ function openTemplatesMenu(trigger,renameId=null){
  const list=el('div',{class:'template-menu'});
  const builtinActive=!templateKey&&!preset;
  const builtin=el('div',{class:`template-item${builtinActive?' is-active':''}`,'data-template-builtin':template},[
-  button(`Default — ${label(TEMPLATE_NAMES[template],'en')}`,wrap(()=>openTemplate(template,false,null)),{'aria-current':builtinActive?'true':null,class:'template-select'}),
+  button(`Default — ${label(TEMPLATE_NAMES[template],'en')}`,wrap(()=>preset?navigate(template):openTemplate(template)),{'aria-current':builtinActive?'true':null,class:'template-select'}),
   ...(builtinActive?[el('span',{class:'template-active',title:'Active template','aria-label':'Active template'},'✓')]:[]),
  ]);
- if(builtinActive)builtin.append(el('div',{class:'template-actions'},[
-  button('Edit Template',wrap(()=>editTemplate(null,template))),
-  button('Export Template',wrap(()=>exportBuiltinTemplate(template,language))),
- ]));
  list.append(builtin);
- for(const item of Object.values(TEMPLATE_PRESETS).filter(presetItem=>presetItem.template===template)){
-  const activePreset=preset===item.id;
-  const presetItem=el('div',{class:`template-item${activePreset?' is-active':''}`,'data-template-preset':item.id},[
-   button(item.name,wrap(()=>openTemplate(item.template,false,null,item.id)),{'aria-current':activePreset?'true':null,class:'template-select'}),
-   ...(activePreset?[el('span',{class:'template-active',title:'Active template','aria-label':'Active template'},'✓')]:[]),
-  ]);
-  if(activePreset)presetItem.append(el('div',{class:'template-actions'},[
-   button('Edit Template',wrap(()=>editTemplate(null,item.template,item.id))),
-   button('Export Template',wrap(()=>exportBuiltinTemplate(item.template,language,item.id))),
-  ]));
-  list.append(presetItem);
- }
+ if(!templateKey)(preset?list:builtin).append(el('div',{class:'template-actions'},[
+  button('Edit Template',wrap(()=>editTemplate(null,template,preset))),
+  button('Export Template',wrap(()=>exportBuiltinTemplate(template,language,preset))),
+ ]));
  const custom=[...templates].sort((a,b)=>a.name.localeCompare(b.name));
  if(custom.length){
   list.append(el('p',{class:'template-heading'},'Custom templates'));
@@ -1153,7 +1151,7 @@ async function openTemplate(template,reset=false,record=null,preset=null){
   extensions:[StarterKit.configure({document:false,blockquote:false,code:false,codeBlock:false,horizontalRule:false,strike:false,link:false,trailingNode:false}),
    SessionData.extend({name:'doc',atom:false,selectable:false,content:'sessionData block+',topNode:true,addAttributes(){return {};},renderHTML(){return ['div',{},0];}}),
    SessionData,TemplateText,LocalizedSuffix,Field,Phrase,ClinicalSection,ClinicalGroup,MedicationRow,BodyText,PageBreak,Picture,InsertionPoint,TextStyle,FontSize,TextAlign.configure({types:['heading','paragraph']}),TableKit.configure({table:{resizable:true}}),TableNavigation,LayoutAttributes,FieldBehaviour.extend({priority:1000}),FormattingMarks,Pagination.configure({onLayout:renderPages,continuous:()=>continuous})],
-  content:templateContent(template),
+  content:templateContent(template,true,preset),
   editorProps:{attributes:{role:'textbox','aria-label':tr('เนื้อหาเอกสารที่แก้ไขได้','Editable document body'),'aria-multiline':'true',lang:language,spellcheck:'false'}},
   onCreate:({editor:e})=>{updateSession(e,s=>s,{addToHistory:false,force:true});baseline=e.state.doc;patientMemory.capture(sessionOf(e.state.doc));patientMemory.remember(e.state,baseline);dirty=false;syncSectionControls();loadTemplates();},
   onUpdate:({editor:e,transaction})=>{if(!templateMode){patientMemory.capture(sessionOf(e.state.doc),sessionOf(transaction.before));if(baseline?.type){patientMemory.remember(e.state,baseline);dirty=patientMemory.dirty(e.state,baseline);}if(editor)saveDoctorPreferences();}if(editor)syncSectionControls();},
@@ -1549,7 +1547,7 @@ document.addEventListener('fieldtools',event=>{if(!editor)return;const entry=fie
 document.addEventListener('insertmenu',event=>{if(editor)insertMenu(event.detail||{...insertionContext(),atCaret:true});});
 document.addEventListener('keydown',event=>{const menu=document.querySelector('.editor-dropdown');if(!menu||event.isComposing||editor?.view.composing)return;if(event.key==='Escape'){event.preventDefault();event.stopPropagation();menu.close();}else if(!event.ctrlKey&&!event.metaKey&&!event.altKey&&(menu.contains(event.target)||editor?.view.dom.contains(event.target))&&menu.handleKey?.(event)){event.preventDefault();event.stopPropagation();}},true);
 window.addEventListener('beforeunload',event=>{if(dirty||templateMode&&!editor.state.doc.eq(baseline)){event.preventDefault();event.returnValue='';}});
-window.addEventListener('popstate',()=>openTemplate(templateAtPath(location.pathname)));
+window.addEventListener('popstate',openTemplateAtLocation);
 document.addEventListener('keydown',event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='p'&&editor&&!document.querySelector('dialog[open]')){event.preventDefault();exportDocument('print');}});
 document.addEventListener('keydown',event=>{if(!editor||event.isComposing||editor.view.composing||event.altKey||!(event.ctrlKey||event.metaKey)||document.querySelector('dialog[open]'))return;const plus=['+','='].includes(event.key)||['Equal','NumpadAdd'].includes(event.code),minus=['-','_'].includes(event.key)||['Minus','NumpadSubtract'].includes(event.code);if(plus||minus){event.preventDefault();setZoom(zoom+(plus?10:-10));}},true);
 async function initialiseApplication(){
@@ -1560,7 +1558,7 @@ async function initialiseApplication(){
  }catch{}
  if(config?.enabled===true)patientLookupEnabled=true;
  initialFocus=true;
- await openTemplate(templateAtPath(location.pathname));
+ await openTemplateAtLocation();
 }
 initialiseApplication();
 window.addEventListener('pagehide',()=>{stopPatientPrintout();cancelPatientRequest();});
