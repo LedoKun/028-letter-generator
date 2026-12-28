@@ -592,6 +592,11 @@ Restoration procedure (only after an approved backup recovery event): stop and r
 | API authentication failure (`401 UNAUTHORIZED` or `503 INTEGRATION_DISABLED`) | Without printing secret values, compare token hashes from both container environments or protected env files; verify 32–256 chars `[A-Za-z0-9_-]`, same `LETTER_API_TOKEN`/`PATIENT_DATA_TOKEN`; recreate both containers with same volumes. Check Origin header matches exact `https://192.168.1.73:4000`. |
 | Letter generator status false (`{"enabled":false}`) | Validate `PATIENT_DATA_URL` is `https://` origin, token valid, CA path readable/mode 644 with `:ro,Z`, Caddy config valid; inspect sanitised `podman logs 028-letter-generator`. |
 | Upstream printout probe returns wrong code | `401` token mismatch; `403` Origin mismatch; `409 SNAPSHOT_UNAVAILABLE` is expected for an uncached synthetic probe; `503` integration disabled; `502` TLS/upstream connection. Check section 6.7 and logs; never run `letter-data` with a real/fabricated HN against live HIS as a diagnostic. |
+| Lookup shows HTTP 200 `partial` | Available verified information was imported; the UI lists safe section warnings, shows **Patient data partially retrieved**, and keeps a compact **Partial data (N)** indicator. Check the affected Labs/Cumulative/Medications dialog; unavailable and partial sections are not verified absence. No deployment action is needed unless the warning persists. |
+| Lookup fails with HTTP 502 | Investigate complete upstream failure, gateway/TLS failure, or mandatory registration identity verification failure. Individual lab/medication failures should normally return HTTP 200 `partial` when identity is verified; a 502 with no partial data means the complete retrieval or required identity check failed. Check sanitised PatientData logs and upstream connectivity. |
+| Lookup fails with HTTP 504 | Complete retrieval timed out before a verified snapshot could be produced; check HIS responsiveness and retrieval deadlines (20 s per-attempt, 30 s demographics, 90 s full). A partial section timeout can return HTTP 200 partial when other verified sections completed. |
+| Lookup fails with HTTP 409 | Patient identity conflict/ambiguous registration (or printout snapshot conflict `SNAPSHOT_UNAVAILABLE`/`SNAPSHOT_CHANGED`). For lookup, verify the HN and HIS registration record; do not bypass identity verification. For printout, use **Refresh** after confirming identity. |
+| Failed or partial **Refresh** | A failed Refresh preserves the current confirmed patient session, letter and manual edits and reports the failure; a partial Refresh imports available valid values and retains prior section data with a **Previously retrieved** timestamp when appropriate. Confirm identity and review warnings; do not clear browser storage or recreate containers to “fix” a partial refresh. |
 
 Never recommend disabling TLS verification as a permanent fix. Do not print environment files, tokens, HIS credentials or patient identifiers into logs/tickets.
 
@@ -659,7 +664,7 @@ When restarting for maintenance, start PatientData first and verify `/health`, t
    ```
 2. Record current public root fingerprints using `openssl x509 ... -fingerprint -sha256` on the exported certificates (or re-export to a temporary admin file and compare; never export private keys).
 3. Obtain verified replacement images from the final `main` revisions / immutable digests and record their image IDs and provenance.
-4. Verify both application versions' compatibility (API contract/schema version); for coordinated releases update both together.
+4. Verify both application versions' compatibility (API contract/schema version); for coordinated releases update both together. Audit 023 is a coordinated pair: PatientData adds safe section-specific warnings and the letter generator consumes/isolates partial snapshots, retains warnings and preserves Refresh state. Deploy both immutable images from the same Audit 023 release pair; roll both back together if needed. The API remains `schema_version: 1` and no new environment variables are required, so existing protected configuration and CA volumes are preserved.
 5. Preserve protected configuration files and persistent CA volumes; do not delete or rename them.
 6. Stop and replace only the intended containers (keep pod and volumes):
    ```sh
@@ -773,7 +778,7 @@ npm run test:browser
 npm run test:pdf
 ```
 
-Poppler (`pdfinfo`, `pdftotext`, `pdftoppm`) and Python 3 are required for PDF checks; tests use synthetic fixtures only and never query the live HIS. PatientData regression commands (`cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`, `npm test`, `npm run test:browser`) are documented in the private repository; its source is unchanged for Audit 021.
+Poppler (`pdfinfo`, `pdftotext`, `pdftoppm`) and Python 3 are required for PDF checks; tests use synthetic fixtures only and never query the live HIS. PatientData regression commands (`cargo fmt --check`, `cargo clippy --locked --all-targets -- -D warnings`, `cargo test --locked`, `npm test`, `npm run test:browser`) are documented in the private repository. Audit 023 updates PatientData's partial-retrieval warning response and tests, so deploy both applications as the compatible Audit 023 release pair and preserve the existing CA volumes/configuration.
 
 ## 13. Related documentation
 

@@ -119,9 +119,18 @@ Responses use `Cache-Control: no-store`. All examples are synthetic.
 }
 ```
 
-A partial snapshot may return HTTP 200 with top-level status `partial`. Laboratory and medication status values are `complete`, `partial`, `unavailable` and `unrequested`. The optional laboratory scope `clinic_records` identifies results documented within the clinic’s records. The provider preserves the original retrieval timestamp on cache hits. Result strings retain their reported spelling, decimal precision and qualifiers. Specimen and dispensing dates are ISO 8601 Common Era dates. Use an empty string or null for unavailable optional strings, and null for an unavailable DOB. Identification numbers are generic strings with their original leading zeros and punctuation. Omit masked identifiers. The client rejects an unverified identity and any HN that differs from the request.
+A verified partial snapshot returns HTTP 200 with top-level status `partial` (not HTTP 206/207). Laboratory and medication status values are `complete`, `partial`, `unavailable` and `unrequested`:
 
-When PatientData returns complete labs with partial or unavailable medication history, the editor treats the lookup as successful and permits lab import after identity confirmation. Both the confirmation dialog and Medication History warn about the missing records. A refresh can keep previously retrieved medication history visible with its original timestamp and the latest warning.
+- `complete`: the requested section was retrieved successfully; an empty result is a verified absence for that section, not a retrieval failure.
+- `partial`: some records were retrieved but the section is incomplete; valid records are retained and a section-specific warning is returned.
+- `unavailable`: the requested section could not be retrieved; this must never be presented as a verified absence, and a section-specific warning is returned.
+- `unrequested`: the section was not requested.
+
+Safe section-specific messages are returned in `warnings` (bounded, deduplicated strings derived from known outcomes/categories; raw HIS errors, URLs, credentials, tokens, stack traces, notes and upstream responses are excluded). Missing optional demographic fields such as DOB or identification number do not invalidate a verified identity; a failed mandatory registration identity lookup is not a verified partial snapshot and returns an error instead. Complete-failure and timeout responses use the error table below; a partial section timeout retains already-collected verified records when the retrieval deadline permits. The optional laboratory scope `clinic_records` identifies results documented within the clinic’s records. The provider preserves the original retrieval timestamp on cache hits. Result strings retain their reported spelling, decimal precision and qualifiers. Specimen and dispensing dates are ISO 8601 Common Era dates. Use an empty string or null for unavailable optional strings, and null for an unavailable DOB. Identification numbers are generic strings with their original leading zeros and punctuation. Omit masked identifiers. The client rejects an unverified identity and any HN that differs from the request.
+
+When PatientData returns one available clinical section with the other partial or unavailable, the editor treats the lookup as successful for the verified available information and permits import after identity confirmation. Independent section failures do not discard the other section: complete labs remain usable when medications are incomplete/unavailable, and available medication history remains usable when labs are incomplete/unavailable. The confirmation dialog lists all retrieval warnings; the editor shows a non-blocking partial-retrieval notification and a compact persistent **Partial data (N)** indicator that opens the safe warning list. **Labs**, **Cumulative labs** and **Medications** display relevant warnings and distinguish unavailable retrieval from an empty section. A refresh can keep previously retrieved laboratory or medication data visible with its original timestamp and the latest warning; clinician-edited document values are preserved. Warnings are not inserted into the clinical letter, and malformed individual nonessential records are isolated with a validation warning rather than rejecting the entire verified snapshot; a selected value whose source observation is invalid or cannot be reliably associated is omitted. Invalid identity/HN and structurally unsafe responses are still rejected.
+
+Partial snapshots may be retained in the existing bounded RAM cache with their accurate partial status, but they never satisfy a complete full-snapshot lookup; ordinary lookup re-retrieves missing sections while **Refresh** (`force_refresh: true`) bypasses the cache. Cached printout responses remain bound to the exact snapshot timestamp and report `complete: false` with incomplete section states for a partial snapshot; printout never performs a HIS scrape.
 
 Medication history items preserve the original documented `name`, original dispensed `quantity` (and unit when present in the source string), and original `instructions` directions when available; omitted or unavailable directions are absent/null, and the provider never translates directions or converts dispensed quantity into a prescribed dose or treatment duration. The dashboard displays non-empty directions beside the medication name and quantity.
 
@@ -149,13 +158,13 @@ The editor populates matching structured clinical fields automatically after con
 | 401 | Missing or invalid bearer token |
 | 403 | Access refused |
 | 404 | Patient not found |
-| 409 | Patient identity is ambiguous or conflicts, or cached printout snapshot unavailable/changed |
-| 429 | Retrieval capacity reached |
-| 502 | Upstream retrieval failed |
-| 503 | Integration disabled or temporarily unavailable |
-| 504 | Retrieval timed out |
+| 409 | Patient identity conflict, or cached printout snapshot unavailable/changed (`SNAPSHOT_UNAVAILABLE`/`SNAPSHOT_CHANGED`) |
+| 429 | Retrieval capacity reached (`BUSY`) |
+| 502 | Complete upstream retrieval failure or mandatory identity verification could not be established (`RETRIEVAL_FAILED`) |
+| 503 | Integration disabled (`INTEGRATION_DISABLED`) or retrieval cancelled (`CANCELLED`) |
+| 504 | Complete retrieval timeout (`RETRIEVAL_TIMEOUT`) |
 
-Use a non-sensitive body such as `{"schema_version":1,"error":{"code":"PATIENT_NOT_FOUND","message":"No matching patient was found."}}`. The browser displays its own bounded messages and never shows raw provider errors, HNs or names in transient notifications. The same-origin status endpoint `GET /api/v1/patient-data-status` returns `{"enabled":true}` when the proxy is configured for lookup.
+HTTP 200 with `status: "complete"` or `status: "partial"` is used whenever a verified patient snapshot is available, including when a clinical section is partial/unavailable or optional demographic fields are missing. Use a non-sensitive body such as `{"schema_version":1,"error":{"code":"PATIENT_NOT_FOUND","message":"No matching patient was found."}}`. The browser displays its own bounded messages and never shows raw provider errors, HNs or names in transient notifications. The same-origin status endpoint `GET /api/v1/patient-data-status` returns `{"enabled":true}` when the proxy is configured for lookup.
 
 ## Authoritative cumulative laboratory data and printout endpoint
 
