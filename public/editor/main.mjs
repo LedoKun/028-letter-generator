@@ -749,8 +749,14 @@ async function lookupPatient(hn,refresh){
   showToast('Patient lookup unavailable','Patient lookup is unavailable. You can continue editing.');
  }
 }
+const MEDICATION_LOOKUP_WARNINGS={
+ partial:'Some medication records could not be retrieved.',
+ unavailable:'Medication history could not be retrieved.',
+};
 function confirmPatient(snapshot,controller){
  const {patient}=snapshot, mapped=patientImportValues(snapshot,language);
+ const medicationWarning=MEDICATION_LOOKUP_WARNINGS[snapshot.medications.status];
+ const incomplete=snapshot.status==='partial'&&(!medicationWarning||snapshot.laboratory.status!=='complete');
  const same=patientSnapshot?.patient.hn===patient.hn;
  const existing=sessionOf(editor.state.doc);
  const omitted=(session,id)=>session.omitted.includes(id)||(!session.availableFields.includes(id)&&Object.values(session.fieldArchives).some(entry=>entry.id===id));
@@ -781,14 +787,15 @@ function confirmPatient(snapshot,controller){
    }
   }
   closePatientReference();
-  patientSnapshot=snapshot;patientHn=patient.hn;
+  patientSnapshot={...snapshot,medicationWarning};patientHn=patient.hn;
   const reviewCount=snapshot.laboratory.review_required?.length||0;
-  setPatientStatus(`${snapshot.status==='partial'?'Some sections are incomplete. ':''}Retrieved ${formatTimestampLocal(snapshot.retrievedAt,language)}${snapshot.cached?' · Cached':''}${patient.salutation_conflict?' · Review patient salutation':''}${reviewCount?` · ${reviewCount} laboratory result${reviewCount===1?' requires':'s require'} review`:''}`);
+  setPatientStatus(`${incomplete?'Some sections are incomplete. ':''}Retrieved ${formatTimestampLocal(snapshot.retrievedAt,language)}${snapshot.cached?' · Cached':''}${patient.salutation_conflict?' · Review patient salutation':''}${reviewCount?` · ${reviewCount} laboratory result${reviewCount===1?' requires':'s require'} review`:''}`);
   renderToolbar();
  };
  const form=el('form',{class:'patient-confirm-form',onsubmit:submit},[
   el('p',{},`${patient.full_name} · HN ${patient.hn}`),
   el('p',{},[patient.date_of_birth&&displayDate(patient.date_of_birth,language),patient.sex,mapped['patient.identificationNumber']&&`ID ${mapped['patient.identificationNumber']}`].filter(Boolean).join(' · ')),
+  ...(medicationWarning?[el('p',{class:'reference-review',role:'alert'},`${medicationWarning} You can still import patient details and any available laboratory results.`)]:[]),
   ...(review?[review]:[]),
   ...(!same&&dirty?[el('p',{},'Importing this patient clears the current documents and their undo history.')]:[]),
   ...(conflicts.length?[el('p',{},'Select any updated values you want to accept.')]:[]),
@@ -1020,6 +1027,7 @@ function showPatientReference(section){
  ]):null;
  const dialog=el('dialog',{class:'reference-dialog','aria-label':title},[
   el('div',{class:'dialog-header'},[el('h2',{},title),button(ui('close'),()=>dialog.close(),{class:'dialog-close'})]),
+  ...(medications&&snapshot.medicationWarning?[el('p',{class:'reference-review',role:'alert'},snapshot.medicationWarning)]:[]),
   ...(data.retainedAt?[el('p',{},`Previously retrieved ${formatTimestampLocal(data.retainedAt,language)}`)]:[]),
   ...(reviewPanel?[reviewPanel]:[]),
   filter,

@@ -94,6 +94,61 @@ test('verified patient import confirms identity, preserves edits on Refresh and 
   await expect(hn).toHaveValue('');
 });
 
+test('complete labs import with warnings for missing medication records, including on refresh', async ({ page }) => {
+  let medicationStatus = 'partial';
+  await page.route('**/api/v1/letter-data', route => {
+    const result = snapshot('1234/65-28', 'SYNTHETIC ALPHA');
+    result.status = medicationStatus === 'complete' ? 'complete' : 'partial';
+    result.medications.status = medicationStatus;
+    if (medicationStatus === 'unavailable') result.medications.history = [];
+    return route.fulfill({ json: result });
+  });
+  await open(page);
+  const confirm = page.getByRole('dialog', { name: 'Confirm patient identity' });
+  const medicationDialog = page.getByRole('dialog', { name: 'Medication History' });
+  const refresh = page.getByRole('button', { name: 'Refresh', exact: true });
+  const status = page.locator('[data-patient-status]');
+  const hn = page.getByLabel('Patient HN');
+  await hn.fill('1234/65-28');
+  await hn.press('Enter');
+  await expect(confirm.getByRole('alert')).toContainText('Some medication records could not be retrieved.');
+  await confirm.getByRole('button', { name: 'Import patient' }).click();
+  await expect(status).toHaveText(/^Retrieved /);
+  await expect(page.locator('.toast')).toHaveCount(0);
+  await page.evaluate(() => clinical.addSections(['hiv']));
+  await expect(page.locator('.tiptap [data-field-id="hiv.latestVL"] .field-content')).toHaveText('<20');
+
+  await page.getByRole('button', { name: 'Labs', exact: true }).click();
+  const labs = page.getByRole('dialog', { name: 'Laboratory Observations' });
+  await labs.getByRole('checkbox', { name: /HIV Viral Load/ }).check();
+  await labs.getByRole('button', { name: 'Insert table (1)', exact: true }).click();
+  await expect(page.locator('.tiptap table')).toContainText('HIV Viral Load');
+
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
+  await expect(medicationDialog.getByRole('alert')).toHaveText('Some medication records could not be retrieved.');
+  await expect(medicationDialog).toContainText('SYNTHETIC MEDICATION');
+  await medicationDialog.getByRole('button', { name: 'Close', exact: true }).click();
+
+  medicationStatus = 'complete';
+  await refresh.click();
+  await expect(confirm.getByRole('button', { name: 'Apply patient data' })).toBeVisible();
+  await expect(confirm.getByRole('alert')).toHaveCount(0);
+  await confirm.getByRole('button', { name: 'Apply patient data' }).click();
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
+  await expect(medicationDialog.getByRole('alert')).toHaveCount(0);
+  await medicationDialog.getByRole('button', { name: 'Close', exact: true }).click();
+
+  medicationStatus = 'unavailable';
+  await refresh.click();
+  await expect(confirm.getByRole('alert')).toContainText('Medication history could not be retrieved.');
+  await confirm.getByRole('button', { name: 'Apply patient data' }).click();
+  await expect(status).toHaveText(/^Retrieved /);
+  await page.getByRole('button', { name: 'Medications', exact: true }).click();
+  await expect(medicationDialog.getByRole('alert')).toHaveText('Medication history could not be retrieved.');
+  await expect(medicationDialog).toContainText('Previously retrieved');
+  await expect(medicationDialog).toContainText('SYNTHETIC MEDICATION');
+});
+
 test('Laboratory dialog is centered, multi-selects observations and inserts an editable native table at the insertion point once', async ({ page }) => {
   await page.route('**/api/v1/letter-data', route => route.fulfill({ json: snapshot('1234/65-28', 'SYNTHETIC ALPHA', {
     results: [
